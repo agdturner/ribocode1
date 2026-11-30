@@ -4,12 +4,13 @@
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
  * 
  * @author Copilot, Andy Turner <agdturner@gmail.com>
- * @version 1.0.1
- * @lastModified 2026-06-11
+ * @version 1.2.0
+ * @lastModified 2026-11-26
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import React from 'react';
 import LoadDataRow, { SelectZoomControls } from './LoadMolecule';
+import type { AdditionalResidueControls } from './LoadMolecule';
 import MoleculeUI from './Molecule';
 import RealignedMoleculeList from './RealignedMoleculeList';
 import MolstarContainer from './MolstarContainer';
@@ -106,6 +107,8 @@ export interface LoadDataRowPropsInput {
 	clearSelectedChainId3?: () => void;
 	additionalSelectedChainIds?: string[];
 	setAdditionalSelectedChainIds?: (ids: string[]) => void;
+	onMoveChainSelection?: (index: number, direction: -1 | 1) => void;
+	additionalResidueControls?: AdditionalResidueControls[];
 	chainZoomLabel: string;
 	chainZoomLabel2?: string;
 	chainZoomLabel3?: string;
@@ -298,6 +301,8 @@ export function getLoadDataRowProps({
 	clearSelectedChainId3,
 	additionalSelectedChainIds,
 	setAdditionalSelectedChainIds,
+	onMoveChainSelection,
+	additionalResidueControls,
 	chainZoomLabel,
 	chainZoomLabel2,
 	chainZoomLabel3,
@@ -604,6 +609,8 @@ export function getLoadDataRowProps({
 		onClearChainId3: clearSelectedChainId3,
 		additionalSelectedChainIds,
 		onAdditionalSelectedChainIdsChange: setAdditionalSelectedChainIds,
+		onMoveChainSelection,
+		additionalResidueControls,
 		chainZoomLabel,
 		chainZoomLabel2,
 		chainZoomLabel3,
@@ -1153,7 +1160,6 @@ const ViewerColumn: React.FC<ViewerColumnProps> = ({
 			   {...molstarContainerProps}
 			   idPrefix={viewerIdPrefix}
 			   viewerKey={viewerKey}
-			   showAdvancedControls={false}
 		       />
 		       <MoleculeUI key={moleculeUIAlignedToProps.key} {...(() => { const { key, ...rest } = moleculeUIAlignedToProps; return rest; })()} idPrefix={viewerIdPrefix} />
 		       <MoleculeUI key={moleculeUIAlignedProps.key} {...(() => { const { key, ...rest } = moleculeUIAlignedProps; return rest; })()} idPrefix={viewerIdPrefix} />
@@ -1283,6 +1289,8 @@ const ViewerColumn: React.FC<ViewerColumnProps> = ({
 						   onClearChainId3={activeLoadProps.onClearChainId3}
 						   additionalSelectedChainIds={activeLoadProps.additionalSelectedChainIds}
 						   onAdditionalSelectedChainIdsChange={activeLoadProps.onAdditionalSelectedChainIdsChange}
+						   onMoveChainSelection={activeLoadProps.onMoveChainSelection}
+						   additionalResidueControls={activeLoadProps.additionalResidueControls}
 						   chainSelectDisabled={activeLoadProps.chainSelectDisabled}
 						   chainZoomLabel={activeLoadProps.chainZoomLabel}
 						   chainZoomLabel2={activeLoadProps.chainZoomLabel2}

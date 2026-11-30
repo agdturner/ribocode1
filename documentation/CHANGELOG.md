@@ -1,6 +1,31 @@
 # Change Log
 A chronological version based list of changes.
 
+## [Unreleased]
+
+- Use neutral grey (`#808080`) for chains and residue types omitted from loaded custom colour themes, including colour-editor swatches. Preserve built-in Default palettes and export only explicit custom theme entries.
+
+## [v0.26.0]
+
+- Use the Mol* light skin for embedded viewer controls, restoring the vertical toolbar and distinct selection icons; keep advanced panels behind the per-viewer toggle.
+- Prevent chain-colour edits from changing unrelated author chains through colliding label aliases, and serialize residue-theme transitions across viewers.
+- Preserve the residue-theme kind when saving sessions even when Mol* has removed undeclared representation metadata.
+- Restore saved representations when loading a session whose molecular files are already open.
+- Default E2E runs to one worker to reduce resource contention; parallel execution remains available via an explicit worker override.
+
+## [v0.25.0]
+Release summary: this minor release adds residue controls for every selected chain and chain reordering, with improvements to selection synchronization and session restoration.
+
+- Add Up/Down controls for reordering selected chains while retaining their residue selections, native highlights and session order.
+- Unify selected-chain and residue state across all slots, and preserve an explicitly empty residue selection in session round trips for Select 1–3.
+- Add independent residue controls for every selected chain, including Select 4 and later, with Mol* selection synchronization and session persistence. See [ribocode-slola/ribocode1#183](https://github.com/ribocode-slola/ribocode1/issues/183).
+- Distinguish residues with the same author number but different insertion codes in residue controls and mirrored Mol* highlights, including session save/load round trips.
+- Restore native Mol* residue highlights when loading sessions, independently of checked residues and shared highlight controls. See [ribocode-slola/ribocode1#178](https://github.com/ribocode-slola/ribocode1/issues/178).
+- Filter non-UniProt structure references from UniProt lookups and improve discovery of UniProt accessions in both looped and singleton CIF references.
+- Correct case-sensitive chain identification in selection and alignment, and prevent camera radius drift after realignment.
+- Add developer-only alignment diagnostics and an opt-in experimental multi-chain fit; the default alignment behavior remains unchanged.
+- Update Node, Playwright and other development dependencies, and improve Mol* setup, source metadata and test troubleshooting guidance.
+
 ## [v0.24.0]
 - Unify selection so selection using Ribocode Select and Zoom Controls and Select using Mol* viewer are effectively the same.
 - See [ribocode-slola/ribocode1#136](https://github.com/ribocode-slola/ribocode1/issues/136)

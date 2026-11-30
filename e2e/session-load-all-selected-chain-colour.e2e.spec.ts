@@ -5,15 +5,15 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
  * @author Copilot, Andy Turner <agdturner@gmail.com>
- * @version 1.0.0
- * @lastModified 2026-06-11
+ * @version 1.0.1
+ * @lastModified 2026-11-26
  */
 import { test, expect, type Page } from '@playwright/test';
 import { promises as fs } from 'fs';
 import { dataPath } from './helpers/session-load';
 
 async function loadAlignedToDataset(page: Page) {
-  await page.goto('http://localhost:5173/');
+  await page.goto('/');
   await page.click('#viewer-column-A-alignedto-load-btn');
   await page.setInputFiles('#viewer-column-A-alignedto-file-input', dataPath('4ug0.cif'));
   await expect(page.locator('#viewer-column-A-alignedto-filename-label')).toBeVisible({ timeout: 45000 });

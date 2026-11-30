@@ -5,8 +5,8 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
  * @author Copilot, Andy Turner <agdturner@gmail.com>
- * @version 1.0.0
- * @lastModified 2026-06-11
+ * @version 1.0.1
+ * @lastModified 2026-11-26
  */
 import { test, expect, type Page } from '@playwright/test';
 import path from 'path';
@@ -219,7 +219,7 @@ async function loadAllFromSessionFile(page: Page, sessionFilePath: string) {
 test('Save All and Load All restores Chain 1 and Chain 2 chain and residue selections in both columns', async ({ page }) => {
   test.setTimeout(150000);
 
-  await page.goto('http://localhost:5173/');
+  await page.goto('/');
   await loadAlignedToAndAligned(page);
 
   const selectedChains = await setupSelections(page);

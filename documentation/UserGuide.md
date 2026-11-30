@@ -50,6 +50,7 @@ Use this flow when working with chain/residue themes:
 Theme library behavior:
 
 - Loaded custom themes are shared and can be applied to either dataset role (`AlignedTo` or `Aligned`).
+- Chains and residue types not specified in a loaded custom theme use neutral grey (`#808080`), including their colour-editor swatches. Built-in Default themes retain their normal palettes. Saving a custom theme exports only its explicit entries; the grey fallback does not add rows to the theme or session.
 - The top `Theme` selector in `Representation Controls` sets what newly added representations will use by default for that mode.
 - Per-representation selectors are authoritative for that specific representation row.
 
@@ -410,13 +411,15 @@ Next, the user can do several things:
   - Representation can be removed from the `MoleculeUI` components using the `x` buttons.
   - Custom colour themes can be loaded from file via the actionable `Load Colours` button and then selected in either column.
   - The 3D representation of the dataset in `Viewer A` can be rotated, zoomed and panned using mouse controls as normal with a Mol* viewer.
-  - Turn on Mol* `Selection Mode` in either viewer and pick `AlignedTo` or `Aligned` residues in the viewport or in **Show Advanced Mol* Controls → Sequence**. Ribocode checks picked residues in the chain's existing `Select 1`–`Select 3` slot for that dataset, or uses the first empty slot for a new chain. If those slots are full, a pick on a new chain does not replace them. Both viewers showing the same dataset display the same residue markers, even with camera synchronization off. Picking residues in one dataset does not change the other dataset's selections. While a slot's residue `Highlight` is active, checking or unchecking its residues updates their Mol* markers. Deselecting residues in Mol* unchecks them in Ribocode but keeps each chain in its slot, even when no residues remain checked. Use Ribocode's chain removal control to remove a chain. Turning off Ribocode's residue highlight removes the markers but keeps the chain and residue selections.
+  - Turn on Mol* `Selection Mode` in either viewer and pick `AlignedTo` or `Aligned` residues in the viewport or in **Show Advanced Mol* Controls → Sequence**. Ribocode checks picked residues in the chain's existing slot, including `Select 4` and later, or uses the first empty one of `Select 1`–`Select 3` for a new chain. If those three slots are full, a pick on a new chain does not replace them; select that chain in an additional slot first. Both viewers showing the same dataset display the same residue markers, even with camera synchronization off. Picking residues in one dataset does not change the other dataset's selections. While a slot's residue `Highlight` is active, checking or unchecking its residues updates their Mol* markers. Deselecting residues in Mol* unchecks them in Ribocode but keeps each chain in its slot, even when no residues remain checked. Use Ribocode's chain removal control to remove a chain. Turning off Ribocode's residue highlight removes the markers but keeps the chain and residue selections.
   - An `Aligned` dataset can be loaded via the `Load Aligned` button.
   - Subunits and chains can be selected and once selected more things can be done...
   
 * As an `Aligned` dataset is loaded, it's atom positions are centralized and aligned with the centralized `AlignedTo` atom positions using an algorithm.
 * In `Viewer A`, the loaded `Aligned` dataset is hidden by default. Use the `Aligned` visibility (eye) button in `MoleculeUI` to show it.
 * If a chain is selected, residue selection from that chain is supported and the `Zoom`, `Highlight` and `Inspect` controls become actionable for the chain.
+* Every selected chain has its own residue controls, including dynamically added `Select 4` and later slots. Open a slot and choose `Show Residue Controls` to select residues, use bulk or residue-type actions, and zoom, highlight or inspect them. `Select Shared` compares the corresponding slots in the two datasets. Removing or changing a chain clears later slots and their residue selections. Session save/load preserves each chain's residue selections, including an empty selection.
+* Use the `Up` and `Down` buttons beside a selected chain to swap it with the adjacent selected chain. Its residue selection moves with it. Reordering affects only that dataset, and the new order is saved in sessions. `Select 1` is the primary chain used by default chain alignment, while `Select Shared` compares corresponding slots, so moving a chain can change those pairings.
 * Residue labels in `Select` follow Mol* style: `code number [auth n]` (for example `GLY 70 [auth 70]`, `A 12 [auth 12]`).
 * If a residue is selected then residue `Zoom`, `Highlight` and `Inspect` controls become actionable.
 * If chains are selected for both `AlignedTo` and `Aligned` molecules, the `Align Chains` button can be actioned to apply chain-based re-alignment. If actioned, the `Aligned` viewer camera is set to match with the `AlignedTo` viewer camera (zoom, pan target, and orientation) so both viewers show the same viewpoint respectively.
@@ -430,11 +433,18 @@ Ribosome data can be downloaded from the [RCSB Protein Data Bank](https://www.rc
 
 Synchronization is `Off` by default. If selected to be `On`, camera changes (rotation/pan/zoom) from the active viewer are propagated to the other viewer as relative deltas.
 
-Please refer to the [Mol* viewer Documentation](https://molstar.org/viewer-docs/) for details of the Mol* UI. In each Ribocode `Molstar Container`, the `Mol* 3D Canvas` is always visible and the additional Mol* panels (`Sequence Panel`, `Main Menu`, `Control Panel`, `Log Panel`) are hidden by default so as not to clutter the UI. Use the `Show Advanced Mol* Controls` button in a column to expand those hidden by default panels for advanced usage, and use `Hide Advanced Mol* Controls` to collapse them again. The Mol* viewer style is adapted so that the UI fits in a column of 600 pixels in width.
+Please refer to the [Mol* viewer Documentation](https://molstar.org/viewer-docs/) for details of the Mol* UI. Each Ribocode viewer shows the Mol* 3D canvas and viewport buttons, while the additional Mol* panels (sequence, left panel, structure tools and log) are hidden by default. Use `Show Advanced Mol* Controls` in a column to open them below that viewer, and `Hide Advanced Mol* Controls` to close them. When selection mode is active, its toolbar appears across the top of the viewer; scroll the toolbar horizontally if the column is too narrow to show every action.
 
 Users can save and load a session via the `Session` menu. A `Load` rather than a `Load all` does not load the data. For security reasons data loading is a manual process, but once the `AlignedTo` and `Aligned` data are selected, the representations are recreated and the loaded session should be in the same state as when the session was saved.
 
 Session `uiState` persists `Residue Zoom` settings, per-dataset `Include UniProt accession in labels` settings, highlight toggle states, and selection display preferences (`Highlight display`, `Dim unselected`, and `Strength`), so visual behavior is restored consistently when a session is loaded.
+
+Residue highlights created by Mol* selections are also saved and restored when
+the corresponding dataset is loaded. If a residue highlight was turned off
+before saving, its checked residue selection remains but its marker stays off.
+Older sessions saved before this feature do not contain Mol* highlight state.
+Residues sharing an author number but having different insertion codes are
+listed and mirrored separately.
 
 The `Session` > `Save All` saves all the data and all the UI state into a single file so that this can be shared and reloaded using `Session` > `Load All`.
 

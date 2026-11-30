@@ -3,8 +3,8 @@
  * 
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
  * @author Copilot, Andy Turner <agdturner@gmail.com>
- * @version 1.0.0
- * @lastModified 2026-06-11
+ * @version 1.0.1
+ * @lastModified 2026-11-26
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import { test, expect } from '@playwright/test';
@@ -41,7 +41,7 @@ test.describe('Session Save/Load E2E', () => {
   test('can load, save, and reload session with real data', async ({ page }) => {
     test.setTimeout(60000);
 
-    await page.goto('http://localhost:5173/');
+    await page.goto('/');
     await waitForSessionMenuReady(page);
 
     await page.click('#viewer-column-A-alignedto-load-btn');

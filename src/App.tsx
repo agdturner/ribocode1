@@ -6,8 +6,8 @@
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT. See LICENSE file for more info.
  *
  * @author Copilot, Andy Turner <agdturner@gmail.com>
- * @version 1.3.0
- * @lastModified 2026-11-24
+ * @version 1.8.2
+ * @lastModified 2026-11-27
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
@@ -32,13 +32,14 @@ import ViewerColumn , {
 import TwoColumnsContainer from './components/TwoColumnsContainer';
 import AppHeader from './components/AppHeader';
 import { AlignedTo, Aligned, ReAligned } from './constants/ribocode';
-import { inferColorThemeKind, parseColorFileContent, registerThemeIfNeeded } from './utils/colors';
+import { createChainColorTheme, inferColorThemeKind, parseColorFileContent, registerThemeIfNeeded, UNSPECIFIED_THEME_COLOR } from './utils/colors';
 import { useFileInput } from './hooks/useFileInput';
-import { useChainState } from './hooks/useChainState';
+import { useChainSelections } from './hooks/useChainSelections';
+import type { ChainInfo } from './hooks/useChainState';
+import type { ResidueInfo } from './hooks/useResidueState';
 import { getAtomDataFromStructureUnits, summarizeAtomCloud } from './utils/data';
-import { applyStructureDimOverlay, clearRibocodeHalo, clearStructureHighlightOverpaint, excludeRibocodeHalo, getChainLoci, getResiduesLoci, getStructureRepresentations, highlightLociOnChain, highlightLociOnResidues, highlightLociOnSubunit, inspectLociOnChain, inspectLociOnResidues, inspectLociOnSubunit, isApplyingRibocodeSelection, withRibocodeSelection, type HighlightDisplayMode } from './utils/structure';
+import { applyStructureDimOverlay, clearRibocodeHalo, clearStructureHighlightOverpaint, excludeRibocodeHalo, getChainLoci, getResiduesLoci, getStructureRepresentations, highlightLociOnChain, highlightLociOnResidues, highlightLociOnSubunit, inspectLociOnChain, inspectLociOnResidues, inspectLociOnSubunit, isApplyingRibocodeSelection, restoreResidueLoci, serializeResidueLoci, withRibocodeSelection, type HighlightDisplayMode, type SerializableResidueLoci } from './utils/structure';
 import { parseDictionaryFileContent } from './utils/dictionary';
-import { useResidueState } from './hooks/useResidueState';
 import { useSubunitState } from './hooks/useSubunitState';
 import { allowedRepresentationTypes, AllowedRepresentationType } from './types/ribocode';
 import GeneralControls from './components/GeneralControls';
@@ -58,12 +59,14 @@ import { Mat4, Vec3 } from 'molstar/lib/mol-math/linear-algebra';
 import { StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
 import { OrderedSet, SortedArray } from 'molstar/lib/mol-data/int';
 import { normalizeChainIdentifier, resolveChainIndices } from './utils/chain';
+import { getResidueInfo, residueSelectionId } from './utils/residue';
+import type { AdditionalResidueControls } from './components/LoadMolecule';
 import type { LoadedMolecule, ViewerKey, MoleculeMode } from './types/ribocode';
 import { A, B } from './constants/ribocode';
 import { makeFogSetters, makeClippingSetters, makeZoomHandler, makeChainHighlightToggleHandler, makeResidueHighlightToggleHandler, makeSubunitHighlightToggleHandler, makeChainInspectToggleHandler, makeResidueInspectToggleHandler, makeSubunitInspectToggleHandler } from './utils/viewerHelpers';
 import { selectedAtomTypes } from './constants/ribocode';
 import { parseRpNameTableBySpecies } from './utils/rpNameTable';
-import { extractUniProtAccessionsFromText, fetchUniProtGeneNamesBatched, parseChainToMoleculeNameFromCifText, parseChainToUniProtFromCifText, UniProtGeneNameCache } from './utils/uniprot';
+import { fetchUniProtGeneNamesBatched, parseChainToMoleculeNameFromCifText, parseChainToUniProtFromCifText, UniProtGeneNameCache } from './utils/uniprot';
 import rpNameTableCsv from '../data/input/RP_name_table_uniprot.csv?raw';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './styles/bootstrap-custom.css';
@@ -155,6 +158,7 @@ interface SessionUiState {
             chainId2?: string;
             chainId3?: string;
             chainIdsExtra?: string[];
+            residueIdsExtra?: Array<{ chainId: string; residueIds: string[] }>;
             residueId?: string;
             residueId2?: string;
             residueId3?: string;
@@ -168,6 +172,7 @@ interface SessionUiState {
             chainId2?: string;
             chainId3?: string;
             chainIdsExtra?: string[];
+            residueIdsExtra?: Array<{ chainId: string; residueIds: string[] }>;
             residueId?: string;
             residueId2?: string;
             residueId3?: string;
@@ -188,16 +193,25 @@ interface SessionUiState {
             subunit?: boolean;
         };
     };
+    nativeResidueHighlights?: Array<{
+        dataset: ColorThemeMode;
+        viewer: 'A' | 'B';
+        chainId: string;
+        residueIds: string[];
+        loci: SerializableResidueLoci;
+    }>;
     inspectByViewer?: {
         viewerA?: {
             alignedTo?: {
                 chain?: boolean;
                 residue?: boolean;
+                residueChainId?: string;
                 subunit?: boolean;
             };
             aligned?: {
                 chain?: boolean;
                 residue?: boolean;
+                residueChainId?: string;
                 subunit?: boolean;
             };
         };
@@ -205,11 +219,13 @@ interface SessionUiState {
             alignedTo?: {
                 chain?: boolean;
                 residue?: boolean;
+                residueChainId?: string;
                 subunit?: boolean;
             };
             aligned?: {
                 chain?: boolean;
                 residue?: boolean;
+                residueChainId?: string;
                 subunit?: boolean;
             };
         };
@@ -1236,7 +1252,6 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
 
         try {
             const text = await file.text();
-            const accessions = extractUniProtAccessionsFromText(text);
             const chainToUniProt = parseChainToUniProtFromCifText(text);
             const chainToMoleculeName = parseChainToMoleculeNameFromCifText(text);
 
@@ -1260,14 +1275,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 console.info(`[UniProt] Parsed ${chainToMoleculeName.size} chain->molecule mapping(s) from ${file.name}.`);
             }
 
-            if (accessions.size > 0) {
-                console.info(`[UniProt] File scan discovered ${accessions.size} accession(s) from ${file.name}.`);
-                onUniprotAccessionsDiscovered(accessions);
-            } else {
-                console.info(`[UniProt] File scan found no UniProt-style accessions in ${file.name}.`);
-            }
+            onUniprotAccessionsDiscovered(chainToUniProt.values());
         } catch (err) {
-            console.warn(`[UniProt] Failed to scan ${file.name} for accessions.`, err);
+            console.warn(`[UniProt] Failed to parse metadata from ${file.name}.`, err);
         }
     }, [onUniprotAccessionsDiscovered]);
 
@@ -1424,17 +1434,6 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         return selected;
     }, [selectedResidueThemeByMode]);
 
-    const getChainColorsByThemeName = useCallback((themeName: string): Map<string, string> => {
-        const rows = getThemeRowsByName(themeName);
-        const map = new Map<string, string>();
-        rows.forEach((row) => {
-            if (row.pdb_chain && row.color) {
-                map.set(row.pdb_chain, row.color);
-            }
-        });
-        return map;
-    }, [getThemeRowsByName]);
-
     const getResidueTypeColorsByThemeName = useCallback((themeName: string): Map<string, string> => {
         const rows = getThemeRowsByName(themeName);
         const map = new Map<string, string>();
@@ -1508,7 +1507,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         return map;
     }, [molstarA.structureRefs, molstarB.structureRefs, viewerA.ref, viewerB.ref]);
 
-    const getChainColorsFromChainIdProvider = useCallback((mode: ColorThemeMode): Map<string, string> => {
+    const getChainColorsFromChainIdProvider = useCallback((mode: ColorThemeMode, customThemeName?: string): Map<string, string> => {
         const structureRefs: Array<{ plugin: PluginUIContext | null; structureRef?: string | null }> = mode === 'AlignedTo'
             ? [
                 { plugin: viewerA.ref.current, structureRef: molstarA.structureRefs[AlignedTo] },
@@ -1520,6 +1519,15 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             ];
 
         const map = new Map<string, string>();
+        const authorColors = new Map<string, string>();
+        if (customThemeName) {
+            for (const [id, color] of chainColorMaps.get(customThemeName) ?? []) {
+                const resolved = normalizeThemeColor(color);
+                if (!resolved) continue;
+                map.set(id.trim(), resolved);
+                map.set(id.trim().toUpperCase(), resolved);
+            }
+        }
         for (const { plugin, structureRef } of structureRefs) {
             if (!plugin || !structureRef) continue;
             const structureData = plugin.managers.structure.hierarchy.current.structures.find(
@@ -1528,7 +1536,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             if (!structureData) continue;
 
             try {
-                const chainIdTheme = ChainIdColorTheme({ structure: structureData } as any, ChainIdColorThemeProvider.defaultValues as any);
+                const chainIdTheme = customThemeName
+                    ? createChainColorTheme(customThemeName, chainColorMaps.get(customThemeName) ?? new Map()).factory({ structure: structureData }, {})
+                    : ChainIdColorTheme({ structure: structureData } as any, ChainIdColorThemeProvider.defaultValues as any);
                 const location = StructureElement.Location.create(structureData);
                 for (const unit of structureData.units) {
                     if (!unit?.elements?.length) continue;
@@ -1541,8 +1551,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         const resolved = normalizeThemeColor(chainIdTheme.color(location, false));
                         if (!resolved) continue;
                         if (auth) {
-                            map.set(auth, resolved);
-                            map.set(auth.toUpperCase(), resolved);
+                            authorColors.set(auth, resolved);
+                            authorColors.set(auth.toUpperCase(), resolved);
                         }
                         if (label) {
                             map.set(label, resolved);
@@ -1550,18 +1560,21 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         }
                     }
                 }
-            } catch {
-                // Ignore fallback color extraction failures and keep other sources.
+            } catch (error) {
+                console.error(`Failed to extract ${customThemeName ?? 'default'} chain colours for ${mode}.`, error);
             }
         }
+        // Label aliases must not overwrite another chain's author identity.
+        for (const [chainId, color] of authorColors) map.set(chainId, color);
         return map;
-    }, [molstarA.structureRefs, molstarB.structureRefs, viewerA.ref, viewerB.ref]);
+    }, [chainColorMaps, molstarA.structureRefs, molstarB.structureRefs, viewerA.ref, viewerB.ref]);
 
     const getEquivalentChainIdsForMode = useCallback((mode: ColorThemeMode, chainId: string): string[] => {
         const normalizedSelectedChainId = String(chainId ?? '').trim();
         if (!normalizedSelectedChainId) return [];
         const selectedUpper = normalizedSelectedChainId.toUpperCase();
         const aliases = new Set<string>([normalizedSelectedChainId, selectedUpper]);
+        const otherAuthorIds = new Set<string>();
 
         const structureRefs: Array<{ plugin: PluginUIContext | null; structureRef?: string | null }> = mode === 'AlignedTo'
             ? [
@@ -1591,11 +1604,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         const auth = String(StructureProperties.chain.auth_asym_id(location) ?? '').trim();
                         const label = String(StructureProperties.chain.label_asym_id(location) ?? '').trim();
                         const authUpper = auth.toUpperCase();
-                        const labelUpper = label.toUpperCase();
-                        const matches = auth === normalizedSelectedChainId
-                            || label === normalizedSelectedChainId
-                            || authUpper === selectedUpper
-                            || labelUpper === selectedUpper;
+                        const matches = auth === normalizedSelectedChainId || authUpper === selectedUpper;
+                        if (!matches && auth) otherAuthorIds.add(authUpper);
                         if (!matches) continue;
                         if (auth) {
                             aliases.add(auth);
@@ -1603,16 +1613,16 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         }
                         if (label) {
                             aliases.add(label);
-                            aliases.add(labelUpper);
+                            aliases.add(label.toUpperCase());
                         }
                     }
                 }
-            } catch {
-                // Best-effort alias expansion; keep basic aliases on failure.
+            } catch (error) {
+                console.error(`Failed to resolve chain colour aliases for ${mode} chain ${chainId}.`, error);
             }
         }
 
-        return Array.from(aliases).filter(Boolean);
+        return Array.from(aliases).filter(alias => !!alias && !otherAuthorIds.has(alias.toUpperCase()));
     }, [molstarA.structureRefs, molstarB.structureRefs, viewerA.ref, viewerB.ref]);
 
     const isThemeInUseForFork = useCallback((themeName: string): boolean => {
@@ -1645,7 +1655,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             const targetMode = mode ?? 'AlignedTo';
             const chainAliases = getEquivalentChainIdsForMode(targetMode, chainId);
             const editableThemeName = EDITABLE_CHAIN_THEME_BY_MODE[targetMode];
-            const existingMap = getChainColorsFromActiveChainIdTheme(targetMode);
+            const existingMap = getChainColorsFromChainIdProvider(targetMode);
+            for (const [id, color] of getChainColorsFromActiveChainIdTheme(targetMode)) existingMap.set(id, color);
             const existingRows = getThemeRowsByName(editableThemeName);
             existingRows.forEach((row) => {
                 const chain = String(row.pdb_chain ?? '').trim();
@@ -1756,6 +1767,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     }, [
         getEquivalentChainIdsForMode,
         getChainColorsFromActiveChainIdTheme,
+        getChainColorsFromChainIdProvider,
         getThemeRowsByName,
         isThemeInUseForFork,
         registerLoadedColorTheme,
@@ -1970,75 +1982,66 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         selectedSubunit: selectedSubunitAligned,
         setSelectedSubunit: setSelectedSubunitAligned,
     } = useSubunitState();
-    // Chain state (custom hook)
-    const {
-        chainInfo: chainInfoAlignedTo,
-        setChainInfo: setChainInfoAlignedTo,
-        selectedChainId: selectedChainIdAlignedTo,
-        setSelectedChainId: setSelectedChainIdAlignedTo,
-    } = useChainState();
-    const [selectedChainIdAlignedTo2, setSelectedChainIdAlignedTo2] = useState<string>('');
-    const [selectedChainIdAlignedTo3, setSelectedChainIdAlignedTo3] = useState<string>('');
-    const [selectedChainIdsAlignedToExtra, setSelectedChainIdsAlignedToExtra] = useState<string[]>([]);
-    const {
-        chainInfo: chainInfoAligned,
-        setChainInfo: setChainInfoAligned,
-        selectedChainId: selectedChainIdAligned,
-        setSelectedChainId: setSelectedChainIdAligned,
-    } = useChainState();
-    const [selectedChainIdAligned2, setSelectedChainIdAligned2] = useState<string>('');
-    const [selectedChainIdAligned3, setSelectedChainIdAligned3] = useState<string>('');
-    const [selectedChainIdsAlignedExtra, setSelectedChainIdsAlignedExtra] = useState<string[]>([]);
+    const [chainInfoAlignedTo, setChainInfoAlignedTo] = useState<ChainInfo>({ chainLabels: new Map() });
+    const [chainInfoAligned, setChainInfoAligned] = useState<ChainInfo>({ chainLabels: new Map() });
+    const alignedToSelections = useChainSelections();
+    const alignedSelections = useChainSelections();
+    const [slotAlignedTo, slotAlignedTo2, slotAlignedTo3] = alignedToSelections.slots;
+    const [slotAligned, slotAligned2, slotAligned3] = alignedSelections.slots;
+    const [actionsAlignedTo, actionsAlignedTo2, actionsAlignedTo3] = alignedToSelections.fixedSetters;
+    const [actionsAligned, actionsAligned2, actionsAligned3] = alignedSelections.fixedSetters;
+    const selectedChainIdAlignedTo = slotAlignedTo.chainId;
+    const selectedChainIdAlignedTo2 = slotAlignedTo2.chainId;
+    const selectedChainIdAlignedTo3 = slotAlignedTo3.chainId;
+    const selectedChainIdAligned = slotAligned.chainId;
+    const selectedChainIdAligned2 = slotAligned2.chainId;
+    const selectedChainIdAligned3 = slotAligned3.chainId;
+    const setSelectedChainIdAlignedTo = actionsAlignedTo.setChain;
+    const setSelectedChainIdAlignedTo2 = actionsAlignedTo2.setChain;
+    const setSelectedChainIdAlignedTo3 = actionsAlignedTo3.setChain;
+    const setSelectedChainIdAligned = actionsAligned.setChain;
+    const setSelectedChainIdAligned2 = actionsAligned2.setChain;
+    const setSelectedChainIdAligned3 = actionsAligned3.setChain;
+    const selectedChainIdsAlignedToExtra = alignedToSelections.additionalChains;
+    const selectedChainIdsAlignedExtra = alignedSelections.additionalChains;
+    const setSelectedChainIdsAlignedToExtra = alignedToSelections.setAdditionalChains;
+    const setSelectedChainIdsAlignedExtra = alignedSelections.setAdditionalChains;
+    const extraResiduesAlignedTo = alignedToSelections.additionalResidues;
+    const extraResiduesAligned = alignedSelections.additionalResidues;
+    const setExtraResiduesAlignedTo = alignedToSelections.setAdditionalResidues;
+    const setExtraResiduesAligned = alignedSelections.setAdditionalResidues;
     const [experimentalChainReport, setExperimentalChainReport] = useState<ExperimentalChainReport[] | null>(null);
     const [experimentalChainError, setExperimentalChainError] = useState<string | null>(null);
     const experimentalChainInFlightRef = useRef(false);
     const [chainFinderQueryAlignedTo, setChainFinderQueryAlignedTo] = useState('');
     const [chainFinderQueryAligned, setChainFinderQueryAligned] = useState('');
-    // Residue state (custom hook)
-    const {
-        residueInfo: residueInfoAlignedTo,
-        setResidueInfo: setResidueInfoAlignedTo,
-        selectedResidueIds: selectedResidueIdsAlignedTo,
-        setSelectedResidueIds: setSelectedResidueIdsAlignedTo,
-        selectedResidueId: selectedResidueIdAlignedTo,
-        setSelectedResidueId: setSelectedResidueIdAlignedTo,
-    } = useResidueState();
-    const {
-        residueInfo: residueInfoAlignedTo2,
-        setResidueInfo: setResidueInfoAlignedTo2,
-        selectedResidueIds: selectedResidueIdsAlignedTo2,
-        setSelectedResidueIds: setSelectedResidueIdsAlignedTo2,
-        selectedResidueId: selectedResidueIdAlignedTo2,
-    } = useResidueState();
-    const {
-        residueInfo: residueInfoAlignedTo3,
-        setResidueInfo: setResidueInfoAlignedTo3,
-        selectedResidueIds: selectedResidueIdsAlignedTo3,
-        setSelectedResidueIds: setSelectedResidueIdsAlignedTo3,
-        selectedResidueId: selectedResidueIdAlignedTo3,
-    } = useResidueState();
-    const {
-        residueInfo: residueInfoAligned,
-        setResidueInfo: setResidueInfoAligned,
-        selectedResidueIds: selectedResidueIdsAligned,
-        setSelectedResidueIds: setSelectedResidueIdsAligned,
-        selectedResidueId: selectedResidueIdAligned,
-        setSelectedResidueId: setSelectedResidueIdAligned,
-    } = useResidueState();
-    const {
-        residueInfo: residueInfoAligned2,
-        setResidueInfo: setResidueInfoAligned2,
-        selectedResidueIds: selectedResidueIdsAligned2,
-        setSelectedResidueIds: setSelectedResidueIdsAligned2,
-        selectedResidueId: selectedResidueIdAligned2,
-    } = useResidueState();
-    const {
-        residueInfo: residueInfoAligned3,
-        setResidueInfo: setResidueInfoAligned3,
-        selectedResidueIds: selectedResidueIdsAligned3,
-        setSelectedResidueIds: setSelectedResidueIdsAligned3,
-        selectedResidueId: selectedResidueIdAligned3,
-    } = useResidueState();
+    const emptyResidueInfo = (): ResidueInfo => ({ residueLabels: new Map(), residueToAtomIds: {} });
+    const [residueInfoAlignedTo, setResidueInfoAlignedTo] = useState<ResidueInfo>(emptyResidueInfo);
+    const [residueInfoAlignedTo2, setResidueInfoAlignedTo2] = useState<ResidueInfo>(emptyResidueInfo);
+    const [residueInfoAlignedTo3, setResidueInfoAlignedTo3] = useState<ResidueInfo>(emptyResidueInfo);
+    const [residueInfoAligned, setResidueInfoAligned] = useState<ResidueInfo>(emptyResidueInfo);
+    const [residueInfoAligned2, setResidueInfoAligned2] = useState<ResidueInfo>(emptyResidueInfo);
+    const [residueInfoAligned3, setResidueInfoAligned3] = useState<ResidueInfo>(emptyResidueInfo);
+    const selectedResidueIdsAlignedTo = slotAlignedTo.residueIds ?? [];
+    const selectedResidueIdsAlignedTo2 = slotAlignedTo2.residueIds ?? [];
+    const selectedResidueIdsAlignedTo3 = slotAlignedTo3.residueIds ?? [];
+    const selectedResidueIdsAligned = slotAligned.residueIds ?? [];
+    const selectedResidueIdsAligned2 = slotAligned2.residueIds ?? [];
+    const selectedResidueIdsAligned3 = slotAligned3.residueIds ?? [];
+    const selectedResidueIdAlignedTo = selectedResidueIdsAlignedTo[0] ?? '';
+    const selectedResidueIdAlignedTo2 = selectedResidueIdsAlignedTo2[0] ?? '';
+    const selectedResidueIdAlignedTo3 = selectedResidueIdsAlignedTo3[0] ?? '';
+    const selectedResidueIdAligned = selectedResidueIdsAligned[0] ?? '';
+    const selectedResidueIdAligned2 = selectedResidueIdsAligned2[0] ?? '';
+    const selectedResidueIdAligned3 = selectedResidueIdsAligned3[0] ?? '';
+    const setSelectedResidueIdsAlignedTo = actionsAlignedTo.setResidues;
+    const setSelectedResidueIdsAlignedTo2 = actionsAlignedTo2.setResidues;
+    const setSelectedResidueIdsAlignedTo3 = actionsAlignedTo3.setResidues;
+    const setSelectedResidueIdsAligned = actionsAligned.setResidues;
+    const setSelectedResidueIdsAligned2 = actionsAligned2.setResidues;
+    const setSelectedResidueIdsAligned3 = actionsAligned3.setResidues;
+    const setSelectedResidueIdAlignedTo = actionsAlignedTo.setResidue;
+    const setSelectedResidueIdAligned = actionsAligned.setResidue;
 
     const getChainColorMapForDefaultTheme = useCallback((mode: ColorThemeMode): Map<string, string> => {
         const selectedChainId = mode === 'AlignedTo' ? selectedChainIdAlignedTo : selectedChainIdAligned;
@@ -2088,17 +2091,16 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             const activeTheme = selectedTheme !== DEFAULT_COLOR_THEME_NAME && selectedRows.length > 0
                 ? selectedTheme
                 : getCurrentColorThemeNameForMode('AlignedTo');
-            const merged = getChainColorMapForDefaultTheme('AlignedTo');
             if (activeTheme === DEFAULT_COLOR_THEME_NAME || activeTheme === 'chain-id') {
-                return merged;
+                return getChainColorMapForDefaultTheme('AlignedTo');
             }
             const loadedThemeRows = getThemeRowsByName(activeTheme);
-            if (loadedThemeRows.length === 0) return merged;
-            for (const [chainId, color] of getChainColorsByThemeName(activeTheme).entries()) {
-                merged.set(chainId, color);
-                merged.set(chainId.toUpperCase(), color);
+            if (loadedThemeRows.length === 0) return getChainColorMapForDefaultTheme('AlignedTo');
+            const custom = getChainColorsFromChainIdProvider('AlignedTo', activeTheme);
+            for (const chainId of chainInfoAlignedTo.chainLabels.keys()) {
+                if (!custom.has(chainId)) custom.set(chainId, custom.get(chainId.toUpperCase()) ?? UNSPECIFIED_THEME_COLOR);
             }
-            return merged;
+            return custom;
         })(),
         Aligned: (() => {
             const selectedTheme = selectedColorThemeByMode.Aligned;
@@ -2106,17 +2108,16 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             const activeTheme = selectedTheme !== DEFAULT_COLOR_THEME_NAME && selectedRows.length > 0
                 ? selectedTheme
                 : getCurrentColorThemeNameForMode('Aligned');
-            const merged = getChainColorMapForDefaultTheme('Aligned');
             if (activeTheme === DEFAULT_COLOR_THEME_NAME || activeTheme === 'chain-id') {
-                return merged;
+                return getChainColorMapForDefaultTheme('Aligned');
             }
             const loadedThemeRows = getThemeRowsByName(activeTheme);
-            if (loadedThemeRows.length === 0) return merged;
-            for (const [chainId, color] of getChainColorsByThemeName(activeTheme).entries()) {
-                merged.set(chainId, color);
-                merged.set(chainId.toUpperCase(), color);
+            if (loadedThemeRows.length === 0) return getChainColorMapForDefaultTheme('Aligned');
+            const custom = getChainColorsFromChainIdProvider('Aligned', activeTheme);
+            for (const chainId of chainInfoAligned.chainLabels.keys()) {
+                if (!custom.has(chainId)) custom.set(chainId, custom.get(chainId.toUpperCase()) ?? UNSPECIFIED_THEME_COLOR);
             }
-            return merged;
+            return custom;
         })(),
     };
 
@@ -2170,7 +2171,11 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             const activeThemeName = isDefaultTheme ? DEFAULT_RESIDUE_THEME_BY_MODE.AlignedTo : selectedTheme;
             const loadedRows = getThemeRowsByName(activeThemeName);
             if (loadedRows.length > 0) {
-                return getResidueTypeColorsByThemeName(activeThemeName);
+                const colors = getResidueTypeColorsByThemeName(activeThemeName);
+                for (const type of getResidueTypeColorMapForDefaultTheme('AlignedTo').keys()) {
+                    if (!colors.has(type)) colors.set(type, isDefaultTheme ? getResidueTypeDefaultColor(type) : UNSPECIFIED_THEME_COLOR);
+                }
+                return colors;
             }
             return getResidueTypeColorMapForDefaultTheme('AlignedTo');
         })(),
@@ -2180,7 +2185,11 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             const activeThemeName = isDefaultTheme ? DEFAULT_RESIDUE_THEME_BY_MODE.Aligned : selectedTheme;
             const loadedRows = getThemeRowsByName(activeThemeName);
             if (loadedRows.length > 0) {
-                return getResidueTypeColorsByThemeName(activeThemeName);
+                const colors = getResidueTypeColorsByThemeName(activeThemeName);
+                for (const type of getResidueTypeColorMapForDefaultTheme('Aligned').keys()) {
+                    if (!colors.has(type)) colors.set(type, isDefaultTheme ? getResidueTypeDefaultColor(type) : UNSPECIFIED_THEME_COLOR);
+                }
+                return colors;
             }
             return getResidueTypeColorMapForDefaultTheme('Aligned');
         })(),
@@ -2260,6 +2269,14 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const getExportableChainThemeRowsForMode = useCallback((mode: ColorThemeMode): Array<{ chain: string; color: string }> => {
         const themeName = getCurrentColorThemeNameForMode(mode);
         const candidateRows = getThemeRowsByName(themeName);
+        if (themeName !== DEFAULT_COLOR_THEME_NAME && themeName !== 'chain-id'
+            && themeName !== EDITABLE_CHAIN_THEME_BY_MODE.AlignedTo && themeName !== EDITABLE_CHAIN_THEME_BY_MODE.Aligned
+            && inferColorThemeKind(candidateRows) === 'chain') {
+            return candidateRows
+                .map(row => ({ chain: String(row.pdb_chain ?? '').trim(), color: normalizeThemeColor(row.color) ?? '' }))
+                .filter(row => !!row.chain && !!row.color)
+                .sort((a, b) => a.chain.localeCompare(b.chain));
+        }
         const map = getChainColorMapForDefaultTheme(mode);
         const candidateKind = inferColorThemeKind(candidateRows);
         if (candidateKind === 'chain' && candidateRows.length > 0) {
@@ -2466,216 +2483,221 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         forceUpdate();
     }, [forceUpdate, molstarA.repIdMapRef, molstarB.repIdMapRef, selectedResidueThemeByMode, updateRepresentationThemePref, viewerA.ref, viewerB.ref]);
 
-    const setRepresentationResidueTheme = useCallback(async (mode: MoleculeMode, repRef: string, themeName: string): Promise<void> => {
-        const themeRefreshNonce = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        const getRepIdFromCell = (plugin: PluginUIContext | null, ref: string): string | null => {
-            const value = plugin?.state?.data?.cells?.get(ref)?.params?.values?._ribocodeId;
-            return typeof value === 'string' && value ? value : null;
-        };
-        const resolveModeAndRepId = (inputMode: MoleculeMode, inputRef: string): { resolvedMode: MoleculeMode; repId: string | null } => {
-            const mapAForMode = molstarA.repIdMapRef.current?.[inputMode] ?? {};
-            const mapBForMode = molstarB.repIdMapRef.current?.[inputMode] ?? {};
-            const repIdFromModeMap = Object.entries(mapAForMode).find(([, ref]) => ref === inputRef)?.[0]
-                ?? Object.entries(mapBForMode).find(([, ref]) => ref === inputRef)?.[0]
-                ?? null;
-            if (repIdFromModeMap) return { resolvedMode: inputMode, repId: repIdFromModeMap };
+    // Complete both viewers' updates before accepting the next theme transition.
+    const residueThemeUpdateQueue = useRef<Promise<void>>(Promise.resolve());
+    const setRepresentationResidueTheme = useCallback((mode: MoleculeMode, repRef: string, themeName: string): Promise<void> => {
+        const apply = async () => {
+            const themeRefreshNonce = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            const getRepIdFromCell = (plugin: PluginUIContext | null, ref: string): string | null => {
+                const value = plugin?.state?.data?.cells?.get(ref)?.params?.values?._ribocodeId;
+                return typeof value === 'string' && value ? value : null;
+            };
+            const resolveModeAndRepId = (inputMode: MoleculeMode, inputRef: string): { resolvedMode: MoleculeMode; repId: string | null } => {
+                const mapAForMode = molstarA.repIdMapRef.current?.[inputMode] ?? {};
+                const mapBForMode = molstarB.repIdMapRef.current?.[inputMode] ?? {};
+                const repIdFromModeMap = Object.entries(mapAForMode).find(([, ref]) => ref === inputRef)?.[0]
+                    ?? Object.entries(mapBForMode).find(([, ref]) => ref === inputRef)?.[0]
+                    ?? null;
+                if (repIdFromModeMap) return { resolvedMode: inputMode, repId: repIdFromModeMap };
 
-            const pluginForInputMode = inputMode === AlignedTo ? viewerA.ref.current : viewerB.ref.current;
-            const oppositePluginForInputMode = inputMode === AlignedTo ? viewerB.ref.current : viewerA.ref.current;
-            const repIdFromCell = getRepIdFromCell(pluginForInputMode, inputRef)
-                ?? getRepIdFromCell(oppositePluginForInputMode, inputRef);
-            if (repIdFromCell) return { resolvedMode: inputMode, repId: repIdFromCell };
+                const pluginForInputMode = inputMode === AlignedTo ? viewerA.ref.current : viewerB.ref.current;
+                const oppositePluginForInputMode = inputMode === AlignedTo ? viewerB.ref.current : viewerA.ref.current;
+                const repIdFromCell = getRepIdFromCell(pluginForInputMode, inputRef)
+                    ?? getRepIdFromCell(oppositePluginForInputMode, inputRef);
+                if (repIdFromCell) return { resolvedMode: inputMode, repId: repIdFromCell };
 
-            return { resolvedMode: inputMode, repId: null };
-        };
+                return { resolvedMode: inputMode, repId: null };
+            };
 
-        const { resolvedMode, repId } = resolveModeAndRepId(mode, repRef);
-        const pluginA = viewerA.ref.current;
-        const pluginB = viewerB.ref.current;
-        const oppositeMode: MoleculeMode = resolvedMode === Aligned ? AlignedTo : Aligned;
-        const isDefaultResidueThemeName =
-            themeName === DEFAULT_RESIDUE_THEME_BY_MODE.AlignedTo
-            || themeName === DEFAULT_RESIDUE_THEME_BY_MODE.Aligned;
-        const isDefaultThemeSelection =
-            themeName === DEFAULT_COLOR_THEME_NAME
-            || themeName === 'chain-id'
-            || isDefaultResidueThemeName;
-        const resolveEffectiveResidueThemeName = (targetMode: MoleculeMode): string => {
-            if (!isDefaultThemeSelection) return themeName;
-            const targetModeKey: ColorThemeMode = targetMode === 'Aligned' ? 'Aligned' : 'AlignedTo';
-            return DEFAULT_RESIDUE_THEME_BY_MODE[targetModeKey];
-        };
-        const ensureDefaultResidueThemeForMode = (targetMode: MoleculeMode) => {
-            if (!isDefaultThemeSelection) return;
-            const targetModeKey: ColorThemeMode = targetMode === 'Aligned' ? 'Aligned' : 'AlignedTo';
-            const defaultThemeName = DEFAULT_RESIDUE_THEME_BY_MODE[targetModeKey];
-            const canonicalRows = Array.from(getResidueTypeColorMapForDefaultTheme(targetModeKey).entries()).map(([type, color]) => ({
-                residue_type: type,
-                color,
-            }));
-            const existingRows = getThemeRowsByName(defaultThemeName);
-            const rowsToUse = canonicalRows.length > 0 ? canonicalRows : existingRows;
-            if (rowsToUse.length === 0) return;
+            const { resolvedMode, repId } = resolveModeAndRepId(mode, repRef);
+            const pluginA = viewerA.ref.current;
+            const pluginB = viewerB.ref.current;
+            const oppositeMode: MoleculeMode = resolvedMode === Aligned ? AlignedTo : Aligned;
+            const isDefaultResidueThemeName =
+                themeName === DEFAULT_RESIDUE_THEME_BY_MODE.AlignedTo
+                || themeName === DEFAULT_RESIDUE_THEME_BY_MODE.Aligned;
+            const isDefaultThemeSelection =
+                themeName === DEFAULT_COLOR_THEME_NAME
+                || themeName === 'chain-id'
+                || isDefaultResidueThemeName;
+            const resolveEffectiveResidueThemeName = (targetMode: MoleculeMode): string => {
+                if (!isDefaultThemeSelection) return themeName;
+                const targetModeKey: ColorThemeMode = targetMode === 'Aligned' ? 'Aligned' : 'AlignedTo';
+                return DEFAULT_RESIDUE_THEME_BY_MODE[targetModeKey];
+            };
+            const ensureDefaultResidueThemeForMode = (targetMode: MoleculeMode) => {
+                if (!isDefaultThemeSelection) return;
+                const targetModeKey: ColorThemeMode = targetMode === 'Aligned' ? 'Aligned' : 'AlignedTo';
+                const defaultThemeName = DEFAULT_RESIDUE_THEME_BY_MODE[targetModeKey];
+                const canonicalRows = Array.from(getResidueTypeColorMapForDefaultTheme(targetModeKey).entries()).map(([type, color]) => ({
+                    residue_type: type,
+                    color,
+                }));
+                const existingRows = getThemeRowsByName(defaultThemeName);
+                const rowsToUse = canonicalRows.length > 0 ? canonicalRows : existingRows;
+                if (rowsToUse.length === 0) return;
 
-            registerLoadedColorTheme(defaultThemeName, rowsToUse);
-            setLoadedColorThemeRowsByName(prev => {
-                const previousRows = Array.isArray(prev[defaultThemeName]) ? prev[defaultThemeName] : [];
-                const isSameLength = previousRows.length === rowsToUse.length;
-                const isSameRows = isSameLength && previousRows.every((row, idx) => {
-                    const nextRow = rowsToUse[idx] as any;
-                    return String(row?.residue_type ?? '') === String(nextRow?.residue_type ?? '')
-                        && String(row?.color ?? '') === String(nextRow?.color ?? '');
+                registerLoadedColorTheme(defaultThemeName, rowsToUse);
+                setLoadedColorThemeRowsByName(prev => {
+                    const previousRows = Array.isArray(prev[defaultThemeName]) ? prev[defaultThemeName] : [];
+                    const isSameLength = previousRows.length === rowsToUse.length;
+                    const isSameRows = isSameLength && previousRows.every((row, idx) => {
+                        const nextRow = rowsToUse[idx] as any;
+                        return String(row?.residue_type ?? '') === String(nextRow?.residue_type ?? '')
+                            && String(row?.color ?? '') === String(nextRow?.color ?? '');
+                    });
+                    if (isSameRows) return prev;
+                    return {
+                        ...prev,
+                        [defaultThemeName]: rowsToUse,
+                    };
                 });
-                if (isSameRows) return prev;
-                return {
-                    ...prev,
-                    [defaultThemeName]: rowsToUse,
-                };
+            };
+            const ensureThemeRegistered = (plugin: PluginUIContext | null, themeNameToRegister: string) => {
+                if (!plugin) return;
+                registerThemeIfNeeded(plugin, themeNameToRegister, chainColorMaps, residueTypeColorMaps);
+            };
+
+            ensureDefaultResidueThemeForMode(resolvedMode);
+            if (syncEnabled) ensureDefaultResidueThemeForMode(oppositeMode);
+
+            const themesToRegister = new Set<string>();
+            themesToRegister.add(resolveEffectiveResidueThemeName(resolvedMode));
+            if (syncEnabled) themesToRegister.add(resolveEffectiveResidueThemeName(oppositeMode));
+            themesToRegister.forEach((name) => {
+                ensureThemeRegistered(pluginA, name);
+                ensureThemeRegistered(pluginB, name);
             });
-        };
-        const ensureThemeRegistered = (plugin: PluginUIContext | null, themeNameToRegister: string) => {
-            if (!plugin) return;
-            registerThemeIfNeeded(plugin, themeNameToRegister, chainColorMaps, residueTypeColorMaps);
-        };
 
-        ensureDefaultResidueThemeForMode(resolvedMode);
-        if (syncEnabled) ensureDefaultResidueThemeForMode(oppositeMode);
+            const mapA = molstarA.repIdMapRef.current?.[resolvedMode] ?? {};
+            const mapB = molstarB.repIdMapRef.current?.[resolvedMode] ?? {};
 
-        const themesToRegister = new Set<string>();
-        themesToRegister.add(resolveEffectiveResidueThemeName(resolvedMode));
-        if (syncEnabled) themesToRegister.add(resolveEffectiveResidueThemeName(oppositeMode));
-        themesToRegister.forEach((name) => {
-            ensureThemeRegistered(pluginA, name);
-            ensureThemeRegistered(pluginB, name);
-        });
+            const targets = new Map<string, { plugin: PluginUIContext | null; ref: string; targetMode: MoleculeMode; viewerKey: ViewerKey }>();
+            let sourceViewerKey: ViewerKey | null = null;
+            const getRepRefsByMode = (plugin: PluginUIContext | null, targetMode: MoleculeMode): string[] => {
+                if (!plugin) return [];
+                const structureRef = plugin === pluginA
+                    ? molstarA.structureRefs[targetMode]
+                    : molstarB.structureRefs[targetMode];
+                if (!structureRef) return [];
+                const reps = getStructureRepresentations(plugin, structureRef);
+                return reps.map((rep: any) => String(rep?.repRef ?? '')).filter(Boolean);
+            };
 
-        const mapA = molstarA.repIdMapRef.current?.[resolvedMode] ?? {};
-        const mapB = molstarB.repIdMapRef.current?.[resolvedMode] ?? {};
+            if (syncEnabled) {
+                const inA = Boolean(pluginA?.state?.data?.cells?.get(repRef));
+                const inB = Boolean(pluginB?.state?.data?.cells?.get(repRef));
+                const sourceKey: ViewerKey = inA && !inB
+                    ? A
+                    : (inB && !inA
+                        ? B
+                        : (resolvedMode === AlignedTo ? A : B));
+                sourceViewerKey = sourceKey;
+                const targetKey: ViewerKey = sourceKey === A ? B : A;
+                const sourcePlugin = sourceKey === A ? pluginA : pluginB;
+                const targetPlugin = targetKey === A ? pluginA : pluginB;
 
-        const targets = new Map<string, { plugin: PluginUIContext | null; ref: string; targetMode: MoleculeMode; viewerKey: ViewerKey }>();
-        let sourceViewerKey: ViewerKey | null = null;
-        const getRepRefsByMode = (plugin: PluginUIContext | null, targetMode: MoleculeMode): string[] => {
-            if (!plugin) return [];
-            const structureRef = plugin === pluginA
-                ? molstarA.structureRefs[targetMode]
-                : molstarB.structureRefs[targetMode];
-            if (!structureRef) return [];
-            const reps = getStructureRepresentations(plugin, structureRef);
-            return reps.map((rep: any) => String(rep?.repRef ?? '')).filter(Boolean);
-        };
+                const sourceMap = sourceKey === A ? mapA : mapB;
+                const sourceRefByRepId = repId ? sourceMap[repId] : undefined;
+                const sourceRef = sourceRefByRepId && sourcePlugin?.state?.data?.cells?.get(sourceRefByRepId)
+                    ? sourceRefByRepId
+                    : (sourcePlugin?.state?.data?.cells?.get(repRef) ? repRef : undefined);
 
-        if (syncEnabled) {
-            const inA = Boolean(pluginA?.state?.data?.cells?.get(repRef));
-            const inB = Boolean(pluginB?.state?.data?.cells?.get(repRef));
-            const sourceKey: ViewerKey = inA && !inB
-                ? A
-                : (inB && !inA
-                    ? B
-                    : (resolvedMode === AlignedTo ? A : B));
-            sourceViewerKey = sourceKey;
-            const targetKey: ViewerKey = sourceKey === A ? B : A;
-            const sourcePlugin = sourceKey === A ? pluginA : pluginB;
-            const targetPlugin = targetKey === A ? pluginA : pluginB;
+                if (sourceRef) {
+                    targets.set(`${sourceKey}:${sourceRef}`, {
+                        plugin: sourcePlugin,
+                        ref: sourceRef,
+                        targetMode: resolvedMode,
+                        viewerKey: sourceKey,
+                    });
+                }
 
-            const sourceMap = sourceKey === A ? mapA : mapB;
-            const sourceRefByRepId = repId ? sourceMap[repId] : undefined;
-            const sourceRef = sourceRefByRepId && sourcePlugin?.state?.data?.cells?.get(sourceRefByRepId)
-                ? sourceRefByRepId
-                : (sourcePlugin?.state?.data?.cells?.get(repRef) ? repRef : undefined);
+                const oppositeMap = targetKey === A
+                    ? (molstarA.repIdMapRef.current?.[oppositeMode] ?? {})
+                    : (molstarB.repIdMapRef.current?.[oppositeMode] ?? {});
 
-            if (sourceRef) {
-                targets.set(`${sourceKey}:${sourceRef}`, {
-                    plugin: sourcePlugin,
-                    ref: sourceRef,
-                    targetMode: resolvedMode,
-                    viewerKey: sourceKey,
-                });
-            }
-
-            const oppositeMap = targetKey === A
-                ? (molstarA.repIdMapRef.current?.[oppositeMode] ?? {})
-                : (molstarB.repIdMapRef.current?.[oppositeMode] ?? {});
-
-            let mirroredRef = repId ? oppositeMap[repId] : undefined;
-            if (!mirroredRef && repId && targetPlugin) {
-                const targetRefs = getRepRefsByMode(targetPlugin, oppositeMode);
-                mirroredRef = targetRefs.find((candidateRef) => getRepIdFromCell(targetPlugin, candidateRef) === repId);
-            }
-            if (!mirroredRef && targetPlugin) {
-                const targetRefs = getRepRefsByMode(targetPlugin, oppositeMode);
-                if (sourceRef && sourcePlugin) {
-                    const sourceRefs = getRepRefsByMode(sourcePlugin, resolvedMode);
-                    const idx = sourceRefs.indexOf(sourceRef);
-                    if (idx >= 0 && idx < targetRefs.length) {
-                        mirroredRef = targetRefs[idx];
+                let mirroredRef = repId ? oppositeMap[repId] : undefined;
+                if (!mirroredRef && repId && targetPlugin) {
+                    const targetRefs = getRepRefsByMode(targetPlugin, oppositeMode);
+                    mirroredRef = targetRefs.find((candidateRef) => getRepIdFromCell(targetPlugin, candidateRef) === repId);
+                }
+                if (!mirroredRef && targetPlugin) {
+                    const targetRefs = getRepRefsByMode(targetPlugin, oppositeMode);
+                    if (sourceRef && sourcePlugin) {
+                        const sourceRefs = getRepRefsByMode(sourcePlugin, resolvedMode);
+                        const idx = sourceRefs.indexOf(sourceRef);
+                        if (idx >= 0 && idx < targetRefs.length) {
+                            mirroredRef = targetRefs[idx];
+                        }
+                    }
+                    if (!mirroredRef && targetRefs.length > 0) {
+                        // Representation sets can differ across viewers/modes, or the source ref can
+                        // be stale after rapid UI/state updates; still mirror to a concrete
+                        // opposite-viewer representation rather than dropping the update.
+                        mirroredRef = targetRefs[targetRefs.length - 1];
                     }
                 }
-                if (!mirroredRef && targetRefs.length > 0) {
-                    // Representation sets can differ across viewers/modes, or the source ref can
-                    // be stale after rapid UI/state updates; still mirror to a concrete
-                    // opposite-viewer representation rather than dropping the update.
-                    mirroredRef = targetRefs[targetRefs.length - 1];
+
+                if (mirroredRef) {
+                    targets.set(`${targetKey}:${mirroredRef}`, {
+                        plugin: targetPlugin,
+                        ref: mirroredRef,
+                        targetMode: oppositeMode,
+                        viewerKey: targetKey,
+                    });
+                }
+
+            } else {
+                if (repRef) {
+                    if (pluginA?.state?.data?.cells?.get(repRef)) targets.set(`A:${repRef}`, { plugin: pluginA, ref: repRef, targetMode: resolvedMode, viewerKey: A });
+                    if (pluginB?.state?.data?.cells?.get(repRef)) targets.set(`B:${repRef}`, { plugin: pluginB, ref: repRef, targetMode: resolvedMode, viewerKey: B });
+                }
+                if (repId) {
+                    const refA = mapA[repId];
+                    const refB = mapB[repId];
+                    if (refA) targets.set(`A:${refA}`, { plugin: pluginA, ref: refA, targetMode: resolvedMode, viewerKey: A });
+                    if (refB) targets.set(`B:${refB}`, { plugin: pluginB, ref: refB, targetMode: resolvedMode, viewerKey: B });
                 }
             }
 
-            if (mirroredRef) {
-                targets.set(`${targetKey}:${mirroredRef}`, {
-                    plugin: targetPlugin,
-                    ref: mirroredRef,
-                    targetMode: oppositeMode,
-                    viewerKey: targetKey,
-                });
-            }
+            const orderedTargets = Array.from(targets.entries())
+                .sort(([leftKey], [rightKey]) => {
+                    const leftIsSource = sourceViewerKey ? leftKey.startsWith(`${sourceViewerKey}:`) : false;
+                    const rightIsSource = sourceViewerKey ? rightKey.startsWith(`${sourceViewerKey}:`) : false;
+                    if (leftIsSource && !rightIsSource) return -1;
+                    if (!leftIsSource && rightIsSource) return 1;
+                    return 0;
+                })
+                .map(([, value]) => value);
 
-        } else {
-            if (repRef) {
-                if (pluginA?.state?.data?.cells?.get(repRef)) targets.set(`A:${repRef}`, { plugin: pluginA, ref: repRef, targetMode: resolvedMode, viewerKey: A });
-                if (pluginB?.state?.data?.cells?.get(repRef)) targets.set(`B:${repRef}`, { plugin: pluginB, ref: repRef, targetMode: resolvedMode, viewerKey: B });
-            }
-            if (repId) {
-                const refA = mapA[repId];
-                const refB = mapB[repId];
-                if (refA) targets.set(`A:${refA}`, { plugin: pluginA, ref: refA, targetMode: resolvedMode, viewerKey: A });
-                if (refB) targets.set(`B:${refB}`, { plugin: pluginB, ref: refB, targetMode: resolvedMode, viewerKey: B });
-            }
-        }
-
-        const orderedTargets = Array.from(targets.entries())
-            .sort(([leftKey], [rightKey]) => {
-                const leftIsSource = sourceViewerKey ? leftKey.startsWith(`${sourceViewerKey}:`) : false;
-                const rightIsSource = sourceViewerKey ? rightKey.startsWith(`${sourceViewerKey}:`) : false;
-                if (leftIsSource && !rightIsSource) return -1;
-                if (!leftIsSource && rightIsSource) return 1;
-                return 0;
-            })
-            .map(([, value]) => value);
-
-        for (const { plugin, ref, targetMode, viewerKey } of orderedTargets) {
-            const targetModeKey: ColorThemeMode = targetMode === 'Aligned' ? 'Aligned' : 'AlignedTo';
-            const explicitResidueThemeName = resolveEffectiveResidueThemeName(targetMode);
-            const applyResidueTheme = (themeNameToApply: string, refreshNonce: string) => updateRepresentationThemePref(plugin, ref, (prev) => {
+            for (const { plugin, ref, targetMode, viewerKey } of orderedTargets) {
                 const targetModeKey: ColorThemeMode = targetMode === 'Aligned' ? 'Aligned' : 'AlignedTo';
-                const chainThemeName = prev.chainThemeName ?? selectedColorThemeByMode[targetModeKey] ?? DEFAULT_COLOR_THEME_NAME;
-                return {
-                    chainThemeName,
-                    residueThemeName: explicitResidueThemeName,
-                    activeThemeKind: 'residue-type',
-                    colorThemeName: themeNameToApply,
-                    // Force Mol* to re-evaluate representation coloring so transitions
-                    // like custom-residue -> default-residue cannot keep stale visuals.
-                    colorThemeParams: {
-                        __ribocodeThemeRefreshNonce: refreshNonce,
-                    },
-                };
-            });
+                const explicitResidueThemeName = resolveEffectiveResidueThemeName(targetMode);
+                const applyResidueTheme = (themeNameToApply: string, refreshNonce: string) => updateRepresentationThemePref(plugin, ref, (prev) => {
+                    const targetModeKey: ColorThemeMode = targetMode === 'Aligned' ? 'Aligned' : 'AlignedTo';
+                    const chainThemeName = prev.chainThemeName ?? selectedColorThemeByMode[targetModeKey] ?? DEFAULT_COLOR_THEME_NAME;
+                    return {
+                        chainThemeName,
+                        residueThemeName: explicitResidueThemeName,
+                        activeThemeKind: 'residue-type',
+                        colorThemeName: themeNameToApply,
+                        // Force Mol* to re-evaluate representation coloring so transitions
+                        // like custom-residue -> default-residue cannot keep stale visuals.
+                        colorThemeParams: {
+                            __ribocodeThemeRefreshNonce: refreshNonce,
+                        },
+                    };
+                });
 
-            // In-place refresh for residue transitions: apply a neutral
-            // intermediate color theme first, then apply the target residue theme.
-            // This prevents stale visuals when switching default <-> custom residue themes.
-            await applyResidueTheme('chain-id', `${themeRefreshNonce}-pre`);
-            await applyResidueTheme(explicitResidueThemeName, `${themeRefreshNonce}-final`);
-        }
-        forceUpdate();
+                await applyResidueTheme(explicitResidueThemeName, `${themeRefreshNonce}-final`);
+            }
+            forceUpdate();
+        };
+        const update = residueThemeUpdateQueue.current.then(apply);
+        residueThemeUpdateQueue.current = update.catch(error => {
+            console.error(`Failed to update residue theme for ${mode} representation ${repRef}.`, error);
+        });
+        return update;
     }, [
         chainColorMaps,
         forceUpdate,
@@ -2698,15 +2720,15 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
 
     const handleSelectChainIdAlignedTo = useCallback((chainId: string) => {
         setSelectedChainIdAlignedTo(chainId);
-        setSelectedResidueIdsAlignedTo([]);
+        actionsAlignedTo.resetResidues();
         setSelectedChainIdsAlignedToExtra([]);
         if (chainId && selectedChainIdAlignedTo2 === chainId) {
             setSelectedChainIdAlignedTo2('');
-            setSelectedResidueIdsAlignedTo2([]);
+            actionsAlignedTo2.resetResidues();
         }
         if (chainId && selectedChainIdAlignedTo3 === chainId) {
             setSelectedChainIdAlignedTo3('');
-            setSelectedResidueIdsAlignedTo3([]);
+            actionsAlignedTo3.resetResidues();
         }
     }, [selectedChainIdAlignedTo2, selectedChainIdAlignedTo3]);
 
@@ -2714,42 +2736,42 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         if (!selectedChainIdAlignedTo || !chainId || chainId === selectedChainIdAlignedTo) return;
         if (chainId === selectedChainIdAlignedTo3) {
             setSelectedChainIdAlignedTo3('');
-            setSelectedResidueIdsAlignedTo3([]);
+            actionsAlignedTo3.resetResidues();
         }
         setSelectedChainIdsAlignedToExtra([]);
         setSelectedChainIdAlignedTo2(chainId);
-        setSelectedResidueIdsAlignedTo2([]);
+        actionsAlignedTo2.resetResidues();
     }, [selectedChainIdAlignedTo, selectedChainIdAlignedTo3]);
     const handleClearChainIdAlignedTo2 = useCallback(() => {
         setSelectedChainIdAlignedTo2('');
-        setSelectedResidueIdsAlignedTo2([]);
+        actionsAlignedTo2.resetResidues();
         setSelectedChainIdAlignedTo3('');
-        setSelectedResidueIdsAlignedTo3([]);
+        actionsAlignedTo3.resetResidues();
         setSelectedChainIdsAlignedToExtra([]);
     }, []);
     const handleSelectChainIdAlignedTo3 = useCallback((chainId: string) => {
         if (!selectedChainIdAlignedTo2 || !chainId || chainId === selectedChainIdAlignedTo || chainId === selectedChainIdAlignedTo2) return;
         setSelectedChainIdAlignedTo3(chainId);
-        setSelectedResidueIdsAlignedTo3([]);
+        actionsAlignedTo3.resetResidues();
         setSelectedChainIdsAlignedToExtra([]);
     }, [selectedChainIdAlignedTo, selectedChainIdAlignedTo2]);
     const handleClearChainIdAlignedTo3 = useCallback(() => {
         setSelectedChainIdAlignedTo3('');
-        setSelectedResidueIdsAlignedTo3([]);
+        actionsAlignedTo3.resetResidues();
         setSelectedChainIdsAlignedToExtra([]);
     }, []);
 
     const handleSelectChainIdAligned = useCallback((chainId: string) => {
         setSelectedChainIdAligned(chainId);
-        setSelectedResidueIdsAligned([]);
+        actionsAligned.resetResidues();
         setSelectedChainIdsAlignedExtra([]);
         if (chainId && selectedChainIdAligned2 === chainId) {
             setSelectedChainIdAligned2('');
-            setSelectedResidueIdsAligned2([]);
+            actionsAligned2.resetResidues();
         }
         if (chainId && selectedChainIdAligned3 === chainId) {
             setSelectedChainIdAligned3('');
-            setSelectedResidueIdsAligned3([]);
+            actionsAligned3.resetResidues();
         }
     }, [selectedChainIdAligned2, selectedChainIdAligned3]);
 
@@ -2757,28 +2779,28 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         if (!selectedChainIdAligned || !chainId || chainId === selectedChainIdAligned) return;
         if (chainId === selectedChainIdAligned3) {
             setSelectedChainIdAligned3('');
-            setSelectedResidueIdsAligned3([]);
+            actionsAligned3.resetResidues();
         }
         setSelectedChainIdsAlignedExtra([]);
         setSelectedChainIdAligned2(chainId);
-        setSelectedResidueIdsAligned2([]);
+        actionsAligned2.resetResidues();
     }, [selectedChainIdAligned, selectedChainIdAligned3]);
     const handleClearChainIdAligned2 = useCallback(() => {
         setSelectedChainIdAligned2('');
-        setSelectedResidueIdsAligned2([]);
+        actionsAligned2.resetResidues();
         setSelectedChainIdAligned3('');
-        setSelectedResidueIdsAligned3([]);
+        actionsAligned3.resetResidues();
         setSelectedChainIdsAlignedExtra([]);
     }, []);
     const handleSelectChainIdAligned3 = useCallback((chainId: string) => {
         if (!selectedChainIdAligned2 || !chainId || chainId === selectedChainIdAligned || chainId === selectedChainIdAligned2) return;
         setSelectedChainIdAligned3(chainId);
-        setSelectedResidueIdsAligned3([]);
+        actionsAligned3.resetResidues();
         setSelectedChainIdsAlignedExtra([]);
     }, [selectedChainIdAligned, selectedChainIdAligned2]);
     const handleClearChainIdAligned3 = useCallback(() => {
         setSelectedChainIdAligned3('');
-        setSelectedResidueIdsAligned3([]);
+        actionsAligned3.resetResidues();
         setSelectedChainIdsAlignedExtra([]);
     }, []);
 
@@ -2823,8 +2845,10 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         }
         const values = rep?.params?.values ?? {};
         const colorThemeCandidate = values?.colorTheme ?? rep?.colorTheme;
-        const normalizeThemeKind = (value: unknown): 'chain' | 'residue-type' => {
-            return value === 'residue-type' ? 'residue-type' : 'chain';
+        const normalizeThemeKind = (value: unknown, themeName?: string): 'chain' | 'residue-type' => {
+            if (value === 'chain' || value === 'residue-type') return value;
+            // Mol* strips undeclared Ribocode metadata from representation params.
+            return themeName && residueTypeColorMaps.has(themeName) ? 'residue-type' : 'chain';
         };
         const resolveThemeName = (themeValue: unknown, fallback: string): string => {
             if (typeof themeValue === 'string' && themeValue.trim()) return themeValue;
@@ -2832,9 +2856,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         };
 
         if (typeof colorThemeCandidate === 'string') {
-            const activeThemeKind = normalizeThemeKind(values?._ribocodeActiveThemeKind ?? rep?.activeThemeKind);
-            const chainThemeName = resolveThemeName(values?._ribocodeChainTheme ?? rep?.chainThemeName, colorThemeCandidate);
-            const residueThemeName = resolveThemeName(values?._ribocodeResidueTheme ?? rep?.residueThemeName, DEFAULT_COLOR_THEME_NAME);
+            const activeThemeKind = normalizeThemeKind(values?._ribocodeActiveThemeKind ?? rep?.activeThemeKind, colorThemeCandidate);
+            const chainThemeName = resolveThemeName(values?._ribocodeChainTheme ?? rep?.chainThemeName, activeThemeKind === 'chain' ? colorThemeCandidate : DEFAULT_COLOR_THEME_NAME);
+            const residueThemeName = resolveThemeName(values?._ribocodeResidueTheme ?? rep?.residueThemeName, activeThemeKind === 'residue-type' ? colorThemeCandidate : DEFAULT_COLOR_THEME_NAME);
             return {
                 type: typeCandidate as AllowedRepresentationType,
                 colorTheme: { name: colorThemeCandidate, params: {} },
@@ -2848,7 +2872,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             const activeThemeKind = normalizeThemeKind(
                 values?._ribocodeActiveThemeKind
                 ?? rep?.activeThemeKind
-                ?? colorThemeCandidate?.params?.__ribocodeActiveThemeKind
+                ?? colorThemeCandidate?.params?.__ribocodeActiveThemeKind,
+                colorThemeCandidate.name
             );
             const fallbackChainTheme = activeThemeKind === 'chain' ? colorThemeCandidate.name : DEFAULT_COLOR_THEME_NAME;
             const fallbackResidueTheme = activeThemeKind === 'residue-type' ? colorThemeCandidate.name : DEFAULT_COLOR_THEME_NAME;
@@ -2873,7 +2898,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             residueThemeName: resolveThemeName(values?._ribocodeResidueTheme ?? rep?.residueThemeName, DEFAULT_COLOR_THEME_NAME),
             activeThemeKind: normalizeThemeKind(values?._ribocodeActiveThemeKind ?? rep?.activeThemeKind),
         };
-    }, []);
+    }, [residueTypeColorMaps]);
 
     const serializeRepresentationsForMode = useCallback((
         molstar: ReturnType<typeof useMolstarViewer>,
@@ -3577,7 +3602,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         // Prevent redundant state updates to break infinite update loops
         if (mode === AlignedTo) {
             if (alignedToFile && alignedToFile.name === file.name) {
-                // Already loaded, skip
+                if (options?.restoreSession) {
+                    await restoreSessionRepresentations(
+                        AlignedTo, sessionRepresentationsA, sessionRepresentationsB,
+                        molstarA.structureRefs[AlignedTo], molstarB.structureRefs[AlignedTo],
+                        pluginA, pluginB
+                    );
+                }
                 return viewerA.moleculeAlignedTo as LoadedMolecule | undefined;
             }
             // Loading a new reference dataset establishes a new baseline; clear
@@ -3605,6 +3636,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 console.error('Failed to load molecule into viewer A.');
                 return undefined;
             }
+            if (!options?.restoreSession && !pendingSessionSelectionsRef.current?.alignedTo) setExtraResiduesAlignedTo(new Map());
             viewerA.setMoleculeAlignedTo((prev: any) => ({
                 label: viewerAMoleculeAlignedTo.label,
                 name: viewerAMoleculeAlignedTo.name,
@@ -3666,7 +3698,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
 
         } else if (mode === Aligned) {
             if (alignedFile && alignedFile.name === file.name) {
-                // Already loaded, skip
+                if (options?.restoreSession) {
+                    await restoreSessionRepresentations(
+                        Aligned, sessionRepresentationsA, sessionRepresentationsB,
+                        molstarA.structureRefs[Aligned], molstarB.structureRefs[Aligned],
+                        viewerA.ref.current, viewerB.ref.current
+                    );
+                }
                 return viewerA.moleculeAligned as LoadedMolecule | undefined;
             }
             // A newly loaded aligned dataset must start from a clean in-place transform baseline.
@@ -3713,6 +3751,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 );
             }
             if (viewerAMoleculeAligned) {
+                if (!options?.restoreSession && !pendingSessionSelectionsRef.current?.aligned) setExtraResiduesAligned(new Map());
                 viewerA.setMoleculeAligned((prev: any) => ({
                     label: viewerAMoleculeAligned.label,
                     name: viewerAMoleculeAligned.name,
@@ -4098,6 +4137,56 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const structureRefAAligned: string | null = molstarA.structureRefs[Aligned];
     const structureRefBAlignedTo: string | null = molstarB.structureRefs[AlignedTo];
     const structureRefBAligned: string | null = molstarB.structureRefs[Aligned];
+
+    const extraResidueInfoAlignedTo = useMemo(() => {
+        const structure = viewerA.ref.current?.managers.structure.hierarchy.current.structures.find(
+            item => item.cell.transform.ref === structureRefAAlignedTo
+        )?.cell.obj?.data;
+        return selectedChainIdsAlignedToExtra.map(chain => structure ? getResidueInfo(structure, chain) : null);
+    }, [viewerA.ref, structureRefAAlignedTo, selectedChainIdsAlignedToExtra]);
+    const extraResidueInfoAligned = useMemo(() => {
+        const structure = viewerB.ref.current?.managers.structure.hierarchy.current.structures.find(
+            item => item.cell.transform.ref === structureRefBAligned
+        )?.cell.obj?.data;
+        return selectedChainIdsAlignedExtra.map(chain => structure ? getResidueInfo(structure, chain) : null);
+    }, [viewerB.ref, structureRefBAligned, selectedChainIdsAlignedExtra]);
+    const extraSelection = (
+        selections: Map<string, string[]>,
+        chain: string,
+        info: ReturnType<typeof getResidueInfo> | null | undefined
+    ) => selections.get(chain) ?? (info ? [...info.residueLabels.keys()] : []);
+    const updateExtraResidues = (
+        setSelections: React.Dispatch<React.SetStateAction<Map<string, string[]>>>,
+        chain: string,
+        ids: string[]
+    ) => setSelections(current => new Map(current).set(chain, ids));
+
+    const previousExtraChains = useRef({ alignedTo: selectedChainIdsAlignedToExtra, aligned: selectedChainIdsAlignedExtra });
+    useEffect(() => {
+        const previous = previousExtraChains.current;
+        previousExtraChains.current = { alignedTo: selectedChainIdsAlignedToExtra, aligned: selectedChainIdsAlignedExtra };
+        const removed = [
+            ...previous.alignedTo.filter(id => ![selectedChainIdAlignedTo, selectedChainIdAlignedTo2, selectedChainIdAlignedTo3, ...selectedChainIdsAlignedToExtra].includes(id))
+                .map(id => nativeHighlightKey('AlignedTo', id)),
+            ...previous.aligned.filter(id => ![selectedChainIdAligned, selectedChainIdAligned2, selectedChainIdAligned3, ...selectedChainIdsAlignedExtra].includes(id))
+                .map(id => nativeHighlightKey('Aligned', id)),
+        ];
+        const stale = removed.map(key => [key, nativeResidueHighlights.get(key)] as const)
+            .filter((entry): entry is readonly [string, NativeResidueHighlight] => !!entry[1]);
+        for (const [, highlight] of stale) {
+            const plugin = (highlight.viewer === 'A' ? viewerA.ref : viewerB.ref).current;
+            if (plugin) withRibocodeSelection(plugin, () => {
+                plugin.managers.interactivity.lociSelects.deselect({ loci: highlight.loci }, false);
+            });
+        }
+        if (stale.length) setNativeResidueHighlights(current => {
+            const next = new Map(current);
+            for (const [key, highlight] of stale) if (next.get(key) === highlight) next.delete(key);
+            return next;
+        });
+    }, [selectedChainIdAlignedTo, selectedChainIdAlignedTo2, selectedChainIdAlignedTo3, selectedChainIdsAlignedToExtra,
+        selectedChainIdAligned, selectedChainIdAligned2, selectedChainIdAligned3, selectedChainIdsAlignedExtra,
+        nativeResidueHighlights, viewerA.ref, viewerB.ref]);
     
     // Representation type state.
     const [representationTypeAlignedTo, setRepresentationTypeAlignedTo] = useState<AllowedRepresentationType>('spacefill');
@@ -4177,7 +4266,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                             continue;
                         }
                         if (!chains.has(chainId)) chains.set(chainId, { ids: new Set(), elements: [] });
-                        chains.get(chainId)?.ids.add(String(authSeqId));
+                        chains.get(chainId)?.ids.add(residueSelectionId(authSeqId, StructureProperties.residue.pdbx_PDB_ins_code(location)));
                         if (!byChain.has(chainId)) byChain.set(chainId, []);
                     }
                     if (chainId) byChain.get(chainId)?.push(index);
@@ -4195,7 +4284,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             setResidues: (ids: string[]) => void;
         };
         const subscribe = (dataset: ColorThemeMode, viewer: 'A' | 'B', plugin: PluginUIContext | null,
-            structureRef: string | null, slots: Slot[], extraChains: string[]) => {
+            structureRef: string | null, slots: Slot[]) => {
             const selection = plugin?.managers.structure.selection;
             const events = selection?.events?.loci;
             if (!plugin || !structureRef || !selection || !events?.add) return;
@@ -4219,7 +4308,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 const updates = new Map<string, NativeResidueHighlight>();
                 for (const chainId of getChainResidues(loci).keys()) {
                     const chain = byChain.get(chainId);
-                    if (!chain || extraChains.includes(chainId)) continue;
+                    if (!chain) continue;
                     const existing = next.findIndex(slot => slot.chainId === chainId);
                     const index = existing >= 0 ? existing : next.findIndex(slot => !slot.chainId);
                     if (index < 0) continue;
@@ -4251,7 +4340,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     const residueIds = slot.residueIds.filter(id => !removedIds.has(id));
                     const highlightedIds = highlight.residueIds.filter(id => !removedIds.has(id));
                     const source = highlight.viewer === 'A' ? viewerA.ref.current : viewerB.ref.current;
-                    const removedLoci = source && getResiduesLoci(source, highlight.structureRef, slot.chainId, [...removedIds]);
+                    const removedLoci = source && getResiduesLoci(source, highlight.structureRef, slot.chainId, [...removedIds],
+                        Object.fromEntries([...removedIds].map(id => [id, ''])));
                     const remainingLoci = removedLoci
                         ? lociApi.subtract(highlight.loci, lociApi.remap(removedLoci, highlight.loci.structure))
                         : highlight.loci;
@@ -4280,17 +4370,25 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             { chainId: selectedChainIdAlignedTo, residueIds: selectedResidueIdsAlignedTo, setChain: setSelectedChainIdAlignedTo, setResidues: setSelectedResidueIdsAlignedTo },
             { chainId: selectedChainIdAlignedTo2, residueIds: selectedResidueIdsAlignedTo2, setChain: setSelectedChainIdAlignedTo2, setResidues: setSelectedResidueIdsAlignedTo2 },
             { chainId: selectedChainIdAlignedTo3, residueIds: selectedResidueIdsAlignedTo3, setChain: setSelectedChainIdAlignedTo3, setResidues: setSelectedResidueIdsAlignedTo3 },
+            ...selectedChainIdsAlignedToExtra.map((chainId, index) => ({
+                chainId, residueIds: extraSelection(extraResiduesAlignedTo, chainId, extraResidueInfoAlignedTo[index]),
+                setChain: () => {}, setResidues: (ids: string[]) => updateExtraResidues(setExtraResiduesAlignedTo, chainId, ids),
+            })),
         ];
         const alignedSlots: Slot[] = [
             { chainId: selectedChainIdAligned, residueIds: selectedResidueIdsAligned, setChain: setSelectedChainIdAligned, setResidues: setSelectedResidueIdsAligned },
             { chainId: selectedChainIdAligned2, residueIds: selectedResidueIdsAligned2, setChain: setSelectedChainIdAligned2, setResidues: setSelectedResidueIdsAligned2 },
             { chainId: selectedChainIdAligned3, residueIds: selectedResidueIdsAligned3, setChain: setSelectedChainIdAligned3, setResidues: setSelectedResidueIdsAligned3 },
+            ...selectedChainIdsAlignedExtra.map((chainId, index) => ({
+                chainId, residueIds: extraSelection(extraResiduesAligned, chainId, extraResidueInfoAligned[index]),
+                setChain: () => {}, setResidues: (ids: string[]) => updateExtraResidues(setExtraResiduesAligned, chainId, ids),
+            })),
         ];
         const subscriptions = [
-            subscribe('AlignedTo', 'A', viewerA.ref.current, structureRefAAlignedTo, alignedToSlots, selectedChainIdsAlignedToExtra),
-            subscribe('AlignedTo', 'B', viewerB.ref.current, structureRefBAlignedTo, alignedToSlots, selectedChainIdsAlignedToExtra),
-            subscribe('Aligned', 'A', viewerA.ref.current, structureRefAAligned, alignedSlots, selectedChainIdsAlignedExtra),
-            subscribe('Aligned', 'B', viewerB.ref.current, structureRefBAligned, alignedSlots, selectedChainIdsAlignedExtra),
+            subscribe('AlignedTo', 'A', viewerA.ref.current, structureRefAAlignedTo, alignedToSlots),
+            subscribe('AlignedTo', 'B', viewerB.ref.current, structureRefBAlignedTo, alignedToSlots),
+            subscribe('Aligned', 'A', viewerA.ref.current, structureRefAAligned, alignedSlots),
+            subscribe('Aligned', 'B', viewerB.ref.current, structureRefBAligned, alignedSlots),
         ];
         return () => subscriptions.forEach(unsubscribe => unsubscribe?.());
     }, [viewerA.ref, viewerB.ref, structureRefAAlignedTo, structureRefBAlignedTo, structureRefAAligned, structureRefBAligned,
@@ -4298,6 +4396,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         selectedResidueIdsAlignedTo, selectedResidueIdsAlignedTo2, selectedResidueIdsAlignedTo3, nativeResidueHighlights,
         selectedChainIdAligned, selectedChainIdAligned2, selectedChainIdAligned3, selectedChainIdsAlignedExtra,
         selectedResidueIdsAligned, selectedResidueIdsAligned2, selectedResidueIdsAligned3,
+        extraResiduesAlignedTo, extraResiduesAligned, extraResidueInfoAlignedTo, extraResidueInfoAligned,
         setSelectedChainIdAlignedTo, setSelectedResidueIdsAlignedTo, setSelectedResidueIdsAlignedTo2, setSelectedResidueIdsAlignedTo3,
         setSelectedChainIdAligned, setSelectedResidueIdsAligned, setSelectedResidueIdsAligned2, setSelectedResidueIdsAligned3]);
 
@@ -4342,7 +4441,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     if (highlight.dataset !== dataset) continue;
                     const loci = highlight.viewer === viewer
                         ? (highlight.structureRef === structureRef ? highlight.loci : null)
-                        : getResiduesLoci(plugin, structureRef, highlight.chainId, highlight.residueIds);
+                        : getResiduesLoci(plugin, structureRef, highlight.chainId, highlight.residueIds,
+                            Object.fromEntries(highlight.residueIds.map(id => [id, ''])));
                     if (!loci) continue;
                     desired = desired ? lociApi.union(desired, lociApi.remap(loci, desired.structure)) : loci;
                 }
@@ -4377,12 +4477,12 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     }, [nativeResidueHighlights, viewerA.ref, viewerB.ref, structureRefAAlignedTo, structureRefBAlignedTo, structureRefAAligned, structureRefBAligned]);
 
     // Generalized effect for residue ID selection and info update.
-    useUpdateResidueInfo(viewerA.ref, structureRefAAlignedTo, molstarA, selectedChainIdAlignedTo, setResidueInfoAlignedTo, selectedResidueIdsAlignedTo, setSelectedResidueIdsAlignedTo, AlignedTo, 'all');
-    useUpdateResidueInfo(viewerA.ref, structureRefAAlignedTo, molstarA, selectedChainIdAlignedTo2, setResidueInfoAlignedTo2, selectedResidueIdsAlignedTo2, setSelectedResidueIdsAlignedTo2, `${AlignedTo}-slot2`, 'all');
-    useUpdateResidueInfo(viewerA.ref, structureRefAAlignedTo, molstarA, selectedChainIdAlignedTo3, setResidueInfoAlignedTo3, selectedResidueIdsAlignedTo3, setSelectedResidueIdsAlignedTo3, `${AlignedTo}-slot3`, 'all');
-    useUpdateResidueInfo(viewerB.ref, structureRefBAligned, molstarB, selectedChainIdAligned, setResidueInfoAligned, selectedResidueIdsAligned, setSelectedResidueIdsAligned, Aligned, 'all');
-    useUpdateResidueInfo(viewerB.ref, structureRefBAligned, molstarB, selectedChainIdAligned2, setResidueInfoAligned2, selectedResidueIdsAligned2, setSelectedResidueIdsAligned2, `${Aligned}-slot2`, 'all');
-    useUpdateResidueInfo(viewerB.ref, structureRefBAligned, molstarB, selectedChainIdAligned3, setResidueInfoAligned3, selectedResidueIdsAligned3, setSelectedResidueIdsAligned3, `${Aligned}-slot3`, 'all');
+    useUpdateResidueInfo(viewerA.ref, structureRefAAlignedTo, molstarA, selectedChainIdAlignedTo, setResidueInfoAlignedTo, slotAlignedTo.residueIds, setSelectedResidueIdsAlignedTo, AlignedTo, 'all', false);
+    useUpdateResidueInfo(viewerA.ref, structureRefAAlignedTo, molstarA, selectedChainIdAlignedTo2, setResidueInfoAlignedTo2, slotAlignedTo2.residueIds, setSelectedResidueIdsAlignedTo2, `${AlignedTo}-slot2`, 'all', false);
+    useUpdateResidueInfo(viewerA.ref, structureRefAAlignedTo, molstarA, selectedChainIdAlignedTo3, setResidueInfoAlignedTo3, slotAlignedTo3.residueIds, setSelectedResidueIdsAlignedTo3, `${AlignedTo}-slot3`, 'all', false);
+    useUpdateResidueInfo(viewerB.ref, structureRefBAligned, molstarB, selectedChainIdAligned, setResidueInfoAligned, slotAligned.residueIds, setSelectedResidueIdsAligned, Aligned, 'all', false);
+    useUpdateResidueInfo(viewerB.ref, structureRefBAligned, molstarB, selectedChainIdAligned2, setResidueInfoAligned2, slotAligned2.residueIds, setSelectedResidueIdsAligned2, `${Aligned}-slot2`, 'all', false);
+    useUpdateResidueInfo(viewerB.ref, structureRefBAligned, molstarB, selectedChainIdAligned3, setResidueInfoAligned3, slotAligned3.residueIds, setSelectedResidueIdsAligned3, `${Aligned}-slot3`, 'all', false);
 
     // Chain zoom handlers
     const chainZoomAAlignedTo = makeZoomHandler({
@@ -5504,6 +5604,93 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         syncResidueInsCodes: selectedResidueInsCodesAligned3,
     });
 
+    const extraInspectTarget = useRef<Partial<Record<'AAlignedTo' | 'AAligned' | 'BAlignedTo' | 'BAligned', string>>>({});
+    const moveChainSelection = (dataset: ColorThemeMode, index: number, direction: -1 | 1) => {
+        const alignedTo = dataset === 'AlignedTo';
+        const selections = alignedTo ? alignedToSelections : alignedSelections;
+        const primaryChain = selections.slots[0].chainId;
+        const targets = alignedTo
+            ? ([['AAlignedTo', residueInspectOnAAlignedTo], ['BAlignedTo', residueInspectOnBAlignedTo]] as const)
+            : ([['AAligned', residueInspectOnAAligned], ['BAligned', residueInspectOnBAligned]] as const);
+        for (const [key, active] of targets) {
+            if (active && !extraInspectTarget.current[key] && primaryChain) extraInspectTarget.current[key] = primaryChain;
+        }
+        selections.move(index, direction);
+    };
+    const makeAdditionalResidueControls = (dataset: ColorThemeMode, viewer: 'A' | 'B'): AdditionalResidueControls[] => {
+        const alignedTo = dataset === 'AlignedTo';
+        const chains = alignedTo ? selectedChainIdsAlignedToExtra : selectedChainIdsAlignedExtra;
+        const infos = alignedTo ? extraResidueInfoAlignedTo : extraResidueInfoAligned;
+        const otherInfos = alignedTo ? extraResidueInfoAligned : extraResidueInfoAlignedTo;
+        const selections = alignedTo ? extraResiduesAlignedTo : extraResiduesAligned;
+        const setSelections = alignedTo ? setExtraResiduesAlignedTo : setExtraResiduesAligned;
+        const pluginRef = viewer === 'A' ? viewerA.ref : viewerB.ref;
+        const otherPluginRef = viewer === 'A' ? viewerB.ref : viewerA.ref;
+        const structureRef = alignedTo
+            ? (viewer === 'A' ? structureRefAAlignedTo : structureRefBAlignedTo)
+            : (viewer === 'A' ? structureRefAAligned : structureRefBAligned);
+        const otherStructureRef = alignedTo
+            ? (viewer === 'A' ? structureRefBAlignedTo : structureRefAAlignedTo)
+            : (viewer === 'A' ? structureRefBAligned : structureRefAAligned);
+        const visible = alignedTo
+            ? (viewer === 'A' ? viewerA.isMoleculeAlignedToVisible : viewerB.isMoleculeAlignedToVisible)
+            : (viewer === 'A' ? viewerA.isMoleculeAlignedVisible : viewerB.isMoleculeAlignedVisible);
+        const isHighlighted = alignedTo ? residueHighlightOnAlignedTo : residueHighlightOnAligned;
+        const setIsHighlighted = alignedTo ? setResidueHighlightOnAlignedTo : setResidueHighlightOnAligned;
+        const isInspecting = alignedTo
+            ? (viewer === 'A' ? residueInspectOnAAlignedTo : residueInspectOnBAlignedTo)
+            : (viewer === 'A' ? residueInspectOnAAligned : residueInspectOnBAligned);
+        const setIsInspecting = alignedTo
+            ? (viewer === 'A' ? setResidueInspectOnAAlignedTo : setResidueInspectOnBAlignedTo)
+            : (viewer === 'A' ? setResidueInspectOnAAligned : setResidueInspectOnBAligned);
+
+        return chains.map((chainId, index) => {
+            const info = infos[index] ?? { residueLabels: new Map(), residueToAtomIds: {} };
+            const ids = extraSelection(selections, chainId, infos[index]);
+            const insCodes = Object.fromEntries(ids.map(id => [id, info.residueLabels.get(id)?.insCode]));
+            const shared = [...info.residueLabels.keys()].filter(id => otherInfos[index]?.residueLabels.has(id));
+            const highlight = makeResidueHighlightToggleHandler({
+                pluginRef, structureRef, chainId, residueIds: ids, residueInsCodes: insCodes,
+                isHighlighted, setIsHighlighted, sync: syncEnabled, syncPluginRef: otherPluginRef,
+                syncStructureRef: otherStructureRef, syncChainId: chainId, syncResidueIds: ids,
+                syncResidueInsCodes: insCodes,
+            });
+            const native = makeNativeResidueControls(dataset, chainId, ids,
+                next => updateExtraResidues(setSelections, chainId, next), info.residueLabels, highlight.handleButtonClick);
+            const zoom = makeZoomHandler({
+                pluginRef, structureRef, property: 'residue-test', chainId, residueId: ids[0] ?? '',
+                residueIds: ids, residueInsCodes: insCodes, insCode: info.residueLabels.get(ids[0])?.insCode,
+                sync: syncEnabled, syncPluginRef: otherPluginRef, syncStructureRef: otherStructureRef,
+                syncChainId: chainId, syncResidueId: ids[0] ?? '', syncResidueIds: ids,
+                syncResidueInsCodes: insCodes, syncInsCode: info.residueLabels.get(ids[0])?.insCode,
+                zoomExtraRadius: viewer === 'A' ? zoomExtraRadiusA : zoomExtraRadiusB,
+                zoomMinRadius: viewer === 'A' ? zoomMinRadiusA : zoomMinRadiusB,
+                onAfterZoom: () => syncClippingFromMolstarAfterZoom(viewer === 'A' ? A : B, syncEnabled),
+            });
+            const inspect = makeResidueInspectToggleHandler({
+                pluginRef, structureRef, chainId, residueIds: ids, residueInsCodes: insCodes,
+                isInspecting, setIsInspecting, sync: true, syncPluginRef: otherPluginRef,
+                syncStructureRef: otherStructureRef, syncChainId: chainId, syncResidueIds: ids,
+                syncResidueInsCodes: insCodes,
+                shouldSync: () => alignedTo
+                    ? (viewer === 'A' ? inspectSyncVisibilityRef.current.viewerBAlignedToVisible : inspectSyncVisibilityRef.current.viewerAAlignedToVisible)
+                    : (viewer === 'A' ? inspectSyncVisibilityRef.current.viewerBAlignedVisible : inspectSyncVisibilityRef.current.viewerAAlignedVisible),
+            });
+            return {
+                residueInfo: info, selectedResidueIds: ids, onSelectResidueIds: native.select,
+                commonResidueIds: shared, onZoom: zoom.handleButtonClick,
+                onHighlight: native.toggle, highlightOn: visible && native.on,
+                onInspect: () => {
+                    const key = `${viewer}${dataset}` as const;
+                    if (isInspecting) delete extraInspectTarget.current[key];
+                    else extraInspectTarget.current[key] = chainId;
+                    inspect.handleButtonClick();
+                },
+                inspectOn: visible && isInspecting, visible,
+            };
+        });
+    };
+
     const makeCombinedToggleHandler = (
         primary: { handleButtonClick: () => void },
         secondary: { handleButtonClick: () => void },
@@ -5823,6 +6010,20 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 displaySettings: selectionDisplayByMode.Aligned,
             },
         ];
+        for (const [modeKey, chains, infos, selections, subunitChainIds, structureRef, residueOn] of [
+            ['AlignedTo', selectedChainIdsAlignedToExtra, extraResidueInfoAlignedTo, extraResiduesAlignedTo, selectedSubunitChainIdsAlignedTo, structureRefAAlignedTo, residueHighlightOnAlignedTo],
+            ['Aligned', selectedChainIdsAlignedExtra, extraResidueInfoAligned, extraResiduesAligned, selectedSubunitChainIdsAligned, structureRefAAligned, residueHighlightOnAligned],
+        ] as const) {
+            chains.forEach((chainId, index) => {
+                const ids = extraSelection(selections, chainId, infos[index]);
+                datasetConfigs.push({
+                    structureRef, modeKey, colorMode: colorModeByMode[modeKey], chainId, residueIds: ids,
+                    residueInsCodes: Object.fromEntries(ids.map(id => [id, infos[index]?.residueLabels.get(id)?.insCode])),
+                    subunitChainIds, chainOn: false, residueOn, subunitOn: false,
+                    displaySettings: selectionDisplayByMode[modeKey],
+                });
+            });
+        }
 
         const pluginA = viewerA.ref.current;
         const pluginB = viewerB.ref.current;
@@ -5859,6 +6060,12 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         selectedResidueIdsAligned,
         selectedResidueIdsAligned2,
         selectedResidueIdsAligned3,
+        selectedChainIdsAlignedToExtra,
+        selectedChainIdsAlignedExtra,
+        extraResiduesAlignedTo,
+        extraResiduesAligned,
+        extraResidueInfoAlignedTo,
+        extraResidueInfoAligned,
         selectedResidueInsCodesAlignedTo,
         selectedResidueInsCodesAlignedTo2,
         selectedResidueInsCodesAlignedTo3,
@@ -5929,12 +6136,30 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             structureRef: string | null;
             isVisible: boolean;
             chainId: string;
+            residueChainId?: string;
             residueIds: string[];
             residueInsCodes?: Record<string, string | undefined>;
             subunitChainIds: string[];
             chainOn: boolean;
             residueOn: boolean;
             subunitOn: boolean;
+        };
+
+        const residueTarget = (viewer: 'A' | 'B', dataset: ColorThemeMode, active: boolean) => {
+            const key = `${viewer}${dataset}` as const;
+            if (!active) delete extraInspectTarget.current[key];
+            const chainId = extraInspectTarget.current[key];
+            const slots = dataset === 'AlignedTo' ? alignedToSelections.slots : alignedSelections.slots;
+            const infos = dataset === 'AlignedTo'
+                ? [residueInfoAlignedTo, residueInfoAlignedTo2, residueInfoAlignedTo3, ...extraResidueInfoAlignedTo]
+                : [residueInfoAligned, residueInfoAligned2, residueInfoAligned3, ...extraResidueInfoAligned];
+            const index = chainId ? slots.findIndex(slot => slot.chainId === chainId) : -1;
+            if (!chainId || index < 0) return null;
+            const ids = slots[index].residueIds ?? (infos[index] ? [...infos[index]!.residueLabels.keys()] : []);
+            return {
+                residueChainId: chainId, residueIds: ids,
+                residueInsCodes: Object.fromEntries(ids.map(id => [id, infos[index]?.residueLabels.get(id)?.insCode])),
+            };
         };
 
         const applyInspectForPlugin = (
@@ -5956,11 +6181,11 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     inspectLociOnChain(plugin, config.structureRef, config.chainId);
                 }
 
-                if (config.residueOn && config.chainId && config.residueIds.length > 0) {
+                if (config.residueOn && (config.residueChainId || config.chainId) && config.residueIds.length > 0) {
                     inspectLociOnResidues(
                         plugin,
                         config.structureRef,
-                        config.chainId,
+                        config.residueChainId || config.chainId,
                         config.residueIds,
                         config.residueInsCodes
                     );
@@ -5975,6 +6200,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 chainId: selectedChainIdAlignedTo,
                 residueIds: selectedResidueIdsAlignedTo,
                 residueInsCodes: selectedResidueInsCodesAlignedTo,
+                ...residueTarget('A', 'AlignedTo', residueInspectOnAAlignedTo),
                 subunitChainIds: selectedSubunitChainIdsAlignedTo,
                 chainOn: chainInspectOnAAlignedTo,
                 residueOn: residueInspectOnAAlignedTo,
@@ -5986,6 +6212,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 chainId: selectedChainIdAligned,
                 residueIds: selectedResidueIdsAligned,
                 residueInsCodes: selectedResidueInsCodesAligned,
+                ...residueTarget('A', 'Aligned', residueInspectOnAAligned),
                 subunitChainIds: selectedSubunitChainIdsAligned,
                 chainOn: chainInspectOnAAligned,
                 residueOn: residueInspectOnAAligned,
@@ -6000,6 +6227,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 chainId: selectedChainIdAlignedTo,
                 residueIds: selectedResidueIdsAlignedTo,
                 residueInsCodes: selectedResidueInsCodesAlignedTo,
+                ...residueTarget('B', 'AlignedTo', residueInspectOnBAlignedTo),
                 subunitChainIds: selectedSubunitChainIdsAlignedTo,
                 chainOn: chainInspectOnBAlignedTo,
                 residueOn: residueInspectOnBAlignedTo,
@@ -6011,6 +6239,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 chainId: selectedChainIdAligned,
                 residueIds: selectedResidueIdsAligned,
                 residueInsCodes: selectedResidueInsCodesAligned,
+                ...residueTarget('B', 'Aligned', residueInspectOnBAligned),
                 subunitChainIds: selectedSubunitChainIdsAligned,
                 chainOn: chainInspectOnBAligned,
                 residueOn: residueInspectOnBAligned,
@@ -6036,6 +6265,20 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         selectedResidueIdsAligned,
         selectedResidueInsCodesAlignedTo,
         selectedResidueInsCodesAligned,
+        alignedToSelections.slots,
+        alignedSelections.slots,
+        residueInfoAlignedTo,
+        residueInfoAlignedTo2,
+        residueInfoAlignedTo3,
+        residueInfoAligned,
+        residueInfoAligned2,
+        residueInfoAligned3,
+        selectedChainIdsAlignedToExtra,
+        selectedChainIdsAlignedExtra,
+        extraResiduesAlignedTo,
+        extraResiduesAligned,
+        extraResidueInfoAlignedTo,
+        extraResidueInfoAligned,
         selectedSubunitChainIdsAlignedTo,
         selectedSubunitChainIdsAligned,
         structureRefAAlignedTo,
@@ -7522,6 +7765,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     chainId2: selectedChainIdAlignedTo2,
                     chainId3: selectedChainIdAlignedTo3,
                     chainIdsExtra: selectedChainIdsAlignedToExtra,
+                    residueIdsExtra: selectedChainIdsAlignedToExtra.map((chainId, index) => ({
+                        chainId, residueIds: extraSelection(extraResiduesAlignedTo, chainId, extraResidueInfoAlignedTo[index]),
+                    })),
                     residueId: selectedResidueIdAlignedTo,
                     residueId2: selectedResidueIdAlignedTo2,
                     residueId3: selectedResidueIdAlignedTo3,
@@ -7535,6 +7781,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     chainId2: selectedChainIdAligned2,
                     chainId3: selectedChainIdAligned3,
                     chainIdsExtra: selectedChainIdsAlignedExtra,
+                    residueIdsExtra: selectedChainIdsAlignedExtra.map((chainId, index) => ({
+                        chainId, residueIds: extraSelection(extraResiduesAligned, chainId, extraResidueInfoAligned[index]),
+                    })),
                     residueId: selectedResidueIdAligned,
                     residueId2: selectedResidueIdAligned2,
                     residueId3: selectedResidueIdAligned3,
@@ -7555,16 +7804,21 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     subunit: subunitHighlightOnAligned,
                 },
             },
+            nativeResidueHighlights: [...nativeResidueHighlights.values()].map(({ dataset, viewer, chainId, residueIds, loci }) => ({
+                dataset, viewer, chainId, residueIds, loci: serializeResidueLoci(loci),
+            })),
             inspectByViewer: {
                 viewerA: {
                     alignedTo: {
                         chain: chainInspectOnAAlignedTo,
                         residue: residueInspectOnAAlignedTo,
+                        residueChainId: extraInspectTarget.current.AAlignedTo,
                         subunit: subunitInspectOnAAlignedTo,
                     },
                     aligned: {
                         chain: chainInspectOnAAligned,
                         residue: residueInspectOnAAligned,
+                        residueChainId: extraInspectTarget.current.AAligned,
                         subunit: subunitInspectOnAAligned,
                     },
                 },
@@ -7572,11 +7826,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     alignedTo: {
                         chain: chainInspectOnBAlignedTo,
                         residue: residueInspectOnBAlignedTo,
+                        residueChainId: extraInspectTarget.current.BAlignedTo,
                         subunit: subunitInspectOnBAlignedTo,
                     },
                     aligned: {
                         chain: chainInspectOnBAligned,
                         residue: residueInspectOnBAligned,
+                        residueChainId: extraInspectTarget.current.BAligned,
                         subunit: subunitInspectOnBAligned,
                     },
                 },
@@ -7721,6 +7977,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         chainId2: selectedChainIdAlignedTo2,
                         chainId3: selectedChainIdAlignedTo3,
                         chainIdsExtra: selectedChainIdsAlignedToExtra,
+                        residueIdsExtra: selectedChainIdsAlignedToExtra.map((chainId, index) => ({
+                            chainId, residueIds: extraSelection(extraResiduesAlignedTo, chainId, extraResidueInfoAlignedTo[index]),
+                        })),
                         residueId: selectedResidueIdAlignedTo,
                         residueId2: selectedResidueIdAlignedTo2,
                         residueId3: selectedResidueIdAlignedTo3,
@@ -7734,6 +7993,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         chainId2: selectedChainIdAligned2,
                         chainId3: selectedChainIdAligned3,
                         chainIdsExtra: selectedChainIdsAlignedExtra,
+                        residueIdsExtra: selectedChainIdsAlignedExtra.map((chainId, index) => ({
+                            chainId, residueIds: extraSelection(extraResiduesAligned, chainId, extraResidueInfoAligned[index]),
+                        })),
                         residueId: selectedResidueIdAligned,
                         residueId2: selectedResidueIdAligned2,
                         residueId3: selectedResidueIdAligned3,
@@ -7754,16 +8016,21 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         subunit: subunitHighlightOnAligned,
                     },
                 },
+                nativeResidueHighlights: [...nativeResidueHighlights.values()].map(({ dataset, viewer, chainId, residueIds, loci }) => ({
+                    dataset, viewer, chainId, residueIds, loci: serializeResidueLoci(loci),
+                })),
                 inspectByViewer: {
                     viewerA: {
                         alignedTo: {
                             chain: chainInspectOnAAlignedTo,
                             residue: residueInspectOnAAlignedTo,
+                            residueChainId: extraInspectTarget.current.AAlignedTo,
                             subunit: subunitInspectOnAAlignedTo,
                         },
                         aligned: {
                             chain: chainInspectOnAAligned,
                             residue: residueInspectOnAAligned,
+                            residueChainId: extraInspectTarget.current.AAligned,
                             subunit: subunitInspectOnAAligned,
                         },
                     },
@@ -7771,11 +8038,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         alignedTo: {
                             chain: chainInspectOnBAlignedTo,
                             residue: residueInspectOnBAlignedTo,
+                            residueChainId: extraInspectTarget.current.BAlignedTo,
                             subunit: subunitInspectOnBAlignedTo,
                         },
                         aligned: {
                             chain: chainInspectOnBAligned,
                             residue: residueInspectOnBAligned,
+                            residueChainId: extraInspectTarget.current.BAligned,
                             subunit: subunitInspectOnBAligned,
                         },
                     },
@@ -7928,7 +8197,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     AlignedTo,
                     undefined,
                     alignedToRepresentationsA,
-                    alignedToRepresentationsB
+                    alignedToRepresentationsB,
+                    { restoreSession: true }
                 ) as LoadedMolecule | undefined;
                 loadedAny = true;
                 if (alignedFile) {
@@ -8058,6 +8328,24 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             if (clippingUiB && Number.isFinite(clippingUiB.minNear) && Number.isFinite(clippingUiB.clipRadius)) {
                 setClippingB({ minNear: clippingUiB.minNear, clipRadius: clippingUiB.clipRadius });
             }
+            const restoreExtraResidues = (selection: NonNullable<SessionUiState['selections']>['alignedTo']) => {
+                if (selection?.residueIdsExtra === undefined) return new Map<string, string[]>();
+                if (!Array.isArray(selection.residueIdsExtra) || !Array.isArray(selection.chainIdsExtra)) {
+                    throw new Error('Invalid additional-chain residue selections in session.');
+                }
+                const result = new Map<string, string[]>();
+                for (const entry of selection.residueIdsExtra) {
+                    if (!entry || typeof entry.chainId !== 'string' || !selection.chainIdsExtra.includes(entry.chainId)
+                        || result.has(entry.chainId) || !Array.isArray(entry.residueIds)
+                        || !entry.residueIds.every(id => typeof id === 'string')) {
+                        throw new Error('Invalid additional-chain residue selections in session.');
+                    }
+                    result.set(entry.chainId, entry.residueIds);
+                }
+                return result;
+            };
+            const restoredExtraResiduesAlignedTo = restoreExtraResidues(uiState?.selections?.alignedTo);
+            const restoredExtraResiduesAligned = restoreExtraResidues(uiState?.selections?.aligned);
             if (uiState?.selections?.alignedTo) {
                 if (typeof uiState.selections.alignedTo.subunit === 'string') setSelectedSubunitAlignedTo(uiState.selections.alignedTo.subunit as any);
                 if (typeof uiState.selections.alignedTo.chainId === 'string') setSelectedChainIdAlignedTo(uiState.selections.alignedTo.chainId);
@@ -8114,6 +8402,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     setSelectedResidueIdsAligned3([(uiState.selections.aligned as any).residueId3]);
                 }
             }
+            setExtraResiduesAlignedTo(restoredExtraResiduesAlignedTo);
+            setExtraResiduesAligned(restoredExtraResiduesAligned);
             if (uiState?.highlights?.alignedTo) {
                 if (typeof uiState.highlights.alignedTo.chain === 'boolean') {
                     setChainHighlightOnAlignedTo(uiState.highlights.alignedTo.chain);
@@ -8134,6 +8424,17 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 }
                 if (typeof uiState.highlights.aligned.subunit === 'boolean') {
                     setSubunitHighlightOnAligned(uiState.highlights.aligned.subunit);
+                }
+            }
+            extraInspectTarget.current = {};
+            for (const [key, target, selection] of [
+                ['AAlignedTo', uiState?.inspectByViewer?.viewerA?.alignedTo?.residueChainId, uiState?.selections?.alignedTo],
+                ['AAligned', uiState?.inspectByViewer?.viewerA?.aligned?.residueChainId, uiState?.selections?.aligned],
+                ['BAlignedTo', uiState?.inspectByViewer?.viewerB?.alignedTo?.residueChainId, uiState?.selections?.alignedTo],
+                ['BAligned', uiState?.inspectByViewer?.viewerB?.aligned?.residueChainId, uiState?.selections?.aligned],
+            ] as const) {
+                if (typeof target === 'string' && [selection?.chainId, selection?.chainId2, selection?.chainId3, ...(selection?.chainIdsExtra ?? [])].includes(target)) {
+                    extraInspectTarget.current[key] = target;
                 }
             }
             if (uiState?.inspectByViewer?.viewerA?.alignedTo) {
@@ -8253,6 +8554,38 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 restoredRefsB.aligned,
                 uiState?.structureTransformsByViewer?.viewerB?.aligned
             );
+
+            const restoredNativeHighlights = new Map<string, NativeResidueHighlight>();
+            if (Array.isArray(uiState?.nativeResidueHighlights)) {
+                for (const saved of uiState.nativeResidueHighlights) {
+                    if (!saved || (saved.dataset !== 'AlignedTo' && saved.dataset !== 'Aligned')
+                        || (saved.viewer !== 'A' && saved.viewer !== 'B')
+                        || typeof saved.chainId !== 'string' || !saved.chainId
+                        || !Array.isArray(saved.residueIds) || !saved.residueIds.length
+                        || !saved.residueIds.every(id => typeof id === 'string' && id.length > 0)) {
+                        console.warn('[Session] Invalid native residue highlight:', saved);
+                        continue;
+                    }
+                    const plugin = saved.viewer === 'A' ? viewerA.ref.current : viewerB.ref.current;
+                    const refs = saved.viewer === 'A' ? restoredRefsA : restoredRefsB;
+                    const structureRef = saved.dataset === 'AlignedTo' ? refs.alignedTo : refs.aligned;
+                    const loci = plugin && structureRef
+                        ? restoreResidueLoci(plugin, structureRef, saved.loci)
+                        : null;
+                    if (!plugin || !structureRef || !loci || StructureElement.Loci.isEmpty(loci)) {
+                        console.warn('[Session] Could not restore native residue highlight:', saved);
+                        continue;
+                    }
+                    withRibocodeSelection(plugin, () => {
+                        plugin.managers.interactivity.lociSelects.select({ loci }, false);
+                    });
+                    restoredNativeHighlights.set(nativeHighlightKey(saved.dataset, saved.chainId), {
+                        dataset: saved.dataset, viewer: saved.viewer, chainId: saved.chainId,
+                        residueIds: saved.residueIds, structureRef, loci,
+                    });
+                }
+            }
+            setNativeResidueHighlights(restoredNativeHighlights);
 
             // Restore per-viewer camera snapshots with sync propagation suspended so
             // one viewer snapshot cannot overwrite the other while state settles.
@@ -8736,6 +9069,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     clearSelectedChainId3: handleClearChainIdAlignedTo3,
                                     additionalSelectedChainIds: selectedChainIdsAlignedToExtra,
                                     setAdditionalSelectedChainIds: handleAdditionalChainIdsAlignedToChange,
+                                    onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('AlignedTo', index, direction),
+                                    additionalResidueControls: makeAdditionalResidueControls('AlignedTo', 'A'),
                                     chainZoomLabel: selectedChainIdAlignedTo && chainInfoAlignedTo.chainLabels.has(selectedChainIdAlignedTo)
                                         ? chainInfoAlignedTo.chainLabels.get(selectedChainIdAlignedTo) ?? ''
                                         : '',
@@ -8922,6 +9257,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     clearSelectedChainId3: handleClearChainIdAligned3,
                                     additionalSelectedChainIds: selectedChainIdsAlignedExtra,
                                     setAdditionalSelectedChainIds: handleAdditionalChainIdsAlignedChange,
+                                    onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('Aligned', index, direction),
+                                    additionalResidueControls: makeAdditionalResidueControls('Aligned', 'A'),
                                     chainZoomLabel: selectedChainIdAligned && chainInfoAligned.chainLabels.has(selectedChainIdAligned)
                                         ? chainInfoAligned.chainLabels.get(selectedChainIdAligned) ?? ''
                                         : '',
@@ -9214,6 +9551,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     clearSelectedChainId3: handleClearChainIdAlignedTo3,
                                     additionalSelectedChainIds: selectedChainIdsAlignedToExtra,
                                     setAdditionalSelectedChainIds: handleAdditionalChainIdsAlignedToChange,
+                                    onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('AlignedTo', index, direction),
+                                    additionalResidueControls: makeAdditionalResidueControls('AlignedTo', 'B'),
                                     chainZoomLabel: selectedChainIdAlignedTo && chainInfoAlignedTo.chainLabels.has(selectedChainIdAlignedTo)
                                         ? chainInfoAlignedTo.chainLabels.get(selectedChainIdAlignedTo) ?? ''
                                         : '',
@@ -9400,6 +9739,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     clearSelectedChainId3: handleClearChainIdAligned3,
                                     additionalSelectedChainIds: selectedChainIdsAlignedExtra,
                                     setAdditionalSelectedChainIds: handleAdditionalChainIdsAlignedChange,
+                                    onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('Aligned', index, direction),
+                                    additionalResidueControls: makeAdditionalResidueControls('Aligned', 'B'),
                                     chainZoomLabel: selectedChainIdAligned && chainInfoAligned.chainLabels.has(selectedChainIdAligned)
                                         ? chainInfoAligned.chainLabels.get(selectedChainIdAligned) ?? ''
                                         : '',

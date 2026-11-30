@@ -3,8 +3,8 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
  * @author Copilot, Andy Turner <agdturner@gmail.com>
- * @version 1.0.0
- * @lastModified 2026-07-31
+ * @version 1.0.1
+ * @lastModified 2026-11-26
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import { test, expect } from '@playwright/test';
@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 test('repeat align attempts for the same pair remain available', async ({ page }) => {
   test.setTimeout(240000);
 
-  await page.goto('http://localhost:5173/');
+  await page.goto('/');
   await loadAlignedToAndAligned(page);
 
   await page.click('#viewer-column-A-select-zoom-controls-toggle-btn');

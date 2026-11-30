@@ -13,8 +13,12 @@ This document outlines planned work for upcoming Ribocode versions. It is direct
 
 ## Planned Versions
 
+### v0.27.0 New UI Style
+- https://github.com/ribocode-slola/ribocode1/issues/129
+- https://github.com/ribocode-slola/ribocode1/issues/134
+- https://github.com/ribocode-slola/ribocode1/issues/188
 
-### v0.25.0 Improve alignment quality.
+### v0.28.0 Improve alignment quality.
 - Maintain objective benchmark tracking for:
   - 6XU6/6XU8 chain CU -> CU (stable reference case)
   - 7WTT/7WTZ chain e -> e (known weak case)
@@ -49,7 +53,6 @@ The improved initial fit remains disabled in production.
 
 ## Future Enhancements
 
-- Make it easier to reorder selected chains in the Select and Zoom Controls without removing and reselecting them. Keep each chain's residue selections with it when it moves to a different slot.
 
 
 ## Tracking and Release Notes

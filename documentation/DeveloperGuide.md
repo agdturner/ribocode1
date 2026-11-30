@@ -15,6 +15,7 @@ Welcome to the Ribocode Developer Guide!
 - [Mol* Advanced Controls Toggle](#mol-advanced-controls-toggle)
 - [Re-alignment Implementation Notes](#re-alignment-implementation-notes)
 - [Molstar](#molstar)
+- [UniProt Lookups and Chain Labels](#uniprot-lookups-and-chain-labels)
 - [Highlighting and Selection Colouring](#highlighting-and-selection-colouring)
 - [Documentation](#documentation)
   - [How to Generate Documentation](#how-to-generate-documentation)
@@ -23,6 +24,7 @@ Welcome to the Ribocode Developer Guide!
   - [Docs-only Deployment](#docs-only-deployment)
 - [Deployment](#deployment)
 - [Versioning](#versioning)
+  - [Source-file metadata](#source-file-metadata)
   - [Release checklist](#release-checklist)
 - [Roadmap](#roadmap)
 - [Session Fidelity Inventory (v0.17.x)](#session-fidelity-inventory-v017x)
@@ -36,6 +38,7 @@ Welcome to the Ribocode Developer Guide!
     - [System Dependencies for Playwright (Linux)](#system-dependencies-for-playwright-linux)
     - [Installing Playwright](#installing-playwright)
     - [Running E2E Tests](#running-e2e-tests)
+    - [Troubleshooting Parallel E2E Failures](#troubleshooting-parallel-e2e-failures)
     - [Using Real Datasets in E2E Tests](#using-real-datasets-in-e2e-tests)
     - [E2E Test Best Practices](#e2e-test-best-practices)
       - [Session Round-Trip Regression Patterns](#session-round-trip-regression-patterns)
@@ -44,8 +47,8 @@ Welcome to the Ribocode Developer Guide!
 
 
 ## Setup
-Follow the [Developer Quick Start Guide](./DeveloperQuickStart.md)
 
+Follow the [Developer Quick Start Guide](./DeveloperQuickStart.md)
 
 ### Mol* Submodule Workflow
 
@@ -205,11 +208,18 @@ This section defines expected behavior for loading, applying, saving, and testin
 
 ### Residue visual refresh note
 
-- Some residue transitions can retain stale visuals if only a single in-place update is applied.
-- Current expected behavior is an in-place two-step refresh for residue theme transitions:
-  1. apply an intermediate neutral theme (`chain-id`),
-  2. then apply the target residue theme.
-- This preserves representation identity while ensuring the rendered colors refresh correctly.
+- Apply the target residue theme directly, with a fresh `__ribocodeThemeRefreshNonce`.
+- The residue provider declares the refresh nonce and `__ribocodeActiveThemeKind` as hidden Mol* parameters and retains them in its theme props. Undeclared parameters are stripped by Mol* and cannot invalidate cached colours or preserve session metadata.
+- Queue residue-theme requests until both source and mirrored updates have completed. Do not expose an intermediate neutral theme in the selection controls.
+- Session serialization also recognizes registered residue-theme names when older representation metadata is absent.
+- When a session references files already open, reuse their structures but restore the saved representations rather than skipping the session state.
+
+### Chain-colour identity note
+
+- Chain edits target author chain IDs. Label aliases may be updated only when they do not collide with another author chain ID.
+- When seeding an editable default theme, preserve provider colours for all unaffected chains; author-ID colours take precedence over colliding label aliases.
+- Loaded custom chain and residue-type themes use `UNSPECIFIED_THEME_COLOR` (`#808080`) for omitted entries. Chain swatches sample the same provider as the viewer, including author/label lookup; residue swatches fill omitted types with the same grey.
+- Fallback colours are display values, not stored theme rows. Imported custom themes export their explicit entries and remain partial in sessions. Editing the built-in Default chain theme still seeds the editable theme with the dataset's existing palette.
 
 ### Sync scope note
 
@@ -229,11 +239,9 @@ To reduce UI clutter for common workflows, each viewer column includes a dedicat
 - The button is rendered in `ViewerColumn` and defaults to collapsed:
   - Label when collapsed: `Show Advanced Mol* Controls`
   - Label when expanded: `Hide Advanced Mol* Controls`
-- The toggle state is passed to `MolstarContainer` via `showAdvancedControls`.
-- In collapsed mode, only the Mol* main viewport (`3D Canvas`) is shown.
-- In expanded mode, additional Mol* regions (sequence/menu/control/log panels) are shown.
-- The CSS behavior is implemented in `App.css` using:
-  - `.molstar-advanced-controls-hidden .msp-layout-region:not(.msp-layout-main)`
+- `MolstarContainer` disables the embedded layout regions and their native toggle; the viewport controls remain available.
+- `MolstarAdvancedControls` renders the sequence, left panel, structure tools and log below the viewer only when the Ribocode toggle is expanded.
+- The pinned Mol* light skin is imported before `App.css`; scoped overrides adapt the viewport and advanced panels to the two-column layout.
 
 This keeps default user workflows focused on Ribocode controls while preserving full Mol* UI access for advanced users.
 
@@ -355,6 +363,64 @@ and preserve the existing setup as a comparison:
 This is a possible maintenance simplification, not a decision to promote the
 experimental alignment paths or to upgrade to Mol* 6.
 
+## UniProt Lookups and Chain Labels
+
+Ribocode enriches chain labels with available ribosomal protein (RP) family
+names, UniProt accessions, gene names and mmCIF molecule descriptions. This is
+display metadata; it is not a prerequisite for loading or aligning structures.
+The [User Guide](./UserGuide.md#chain-selection) describes the visible labels
+and controls.
+
+### Mapping chains to accessions
+
+- [`rpNameTable.ts`](../src/utils/rpNameTable.ts) reads Mol* model `_struct_ref`
+  and `_struct_ref_seq` categories to map entities and author chain IDs to
+  accessions. [`uniprot.ts`](../src/utils/uniprot.ts) also parses uploaded
+  mmCIF text for chain mappings, including loop and single-item references.
+- These mapping paths accept only accession-shaped values. An explicitly
+  non-UniProt `_struct_ref.db_name` is excluded, including its linked
+  `_struct_ref_seq` rows, even if an identifier looks like a UniProt accession.
+  Missing or unknown database identity is treated as a fallback: a
+  valid-looking identifier is accepted, but its format does not prove it is a
+  UniProt accession or that it exists.
+- [`chain.ts`](../src/utils/chain.ts) combines the mappings with
+  [`RP_name_table_uniprot.csv`](../data/input/RP_name_table_uniprot.csv) to
+  find RP family names. It uses a species-specific lookup where possible, with
+  an all-species fallback. It also incorporates available molecule descriptions
+  and gene names. The accession toggle affects label display; it does not
+  disable background lookups.
+
+### Discovery, requests and caching
+
+[`App.tsx`](../src/App.tsx) queues accessions from structured chain mappings
+parsed from uploaded mmCIF-like files. Chain information extracted from Mol*
+models can also discover accessions. Arbitrary accession-shaped text outside
+these mappings is not queued. References with unknown database identity remain
+a format-only fallback, so those queries are not guaranteed to be UniProt.
+
+The background queue deduplicates pending, in-flight and cached entries. The app
+requests gene names from the UniProt REST API in batches of 20, with a 1.2-second
+delay between batches, and updates labels as results arrive. Requests send
+accession strings to UniProt; the entire structure file is not sent by this
+lookup. An internet connection and a successful UniProt response are needed
+for newly resolved gene names.
+
+Results, including missing names represented by `null`, are kept in memory.
+Successful nonempty gene names are also stored in browser local storage and
+restored from saved sessions; null entries are not restored. A failed batch is
+currently recorded as null for each accession, indistinguishable in the cache
+from an accession with no returned gene name. Consequently it is not
+automatically retried while that null remains in memory. A reload or session
+restore can allow a later discovery to retry it.
+
+The UI reports cached, pending and in-flight counts; a completed entry does
+not necessarily mean a gene name was found. Browser console `[UniProt]`
+messages help trace discovery and batches, and the Network tab can reveal HTTP
+errors. For regressions, see
+[`uniprot.test.ts`](../src/utils/uniprot.test.ts),
+[`rpNameTable.test.ts`](../src/utils/rpNameTable.test.ts), and
+[`uniprot-reference-filter.e2e.spec.ts`](../e2e/uniprot-reference-filter.e2e.spec.ts).
+
 ## Highlighting and Selection Colouring
 
 Ribocode currently supports two distinct visual mechanisms for selected features:
@@ -473,6 +539,23 @@ The fork and shared repository have separate `gh-pages` branches. Choose the des
 
 Ribocode versioning is driven by `package.json` and `package-lock.json`.
 
+### Source-file metadata
+
+The `@version` in a project-authored source file's header tracks that file, not
+the application release. New source files, including tests, start at `1.0.0`.
+When modifying a file, update its `@lastModified` date to the date of the change
+in `YYYY-MM-DD` format and increment its version according to the scope:
+
+- **Patch:** a minor fix or small update, for example `1.0.0` to `1.0.1`.
+- **Minor:** a more substantive change, for example `1.0.1` to `1.1.0`.
+- **Major:** a complete rewrite, for example `1.1.0` to `2.0.0`.
+
+Reset the patch number when incrementing the minor number, and reset both minor
+and patch numbers when incrementing the major number. If an existing
+project-authored source file lacks these fields, add them when modifying it.
+Do not treat file versions as application release versions or modify
+third-party or generated files solely to add metadata.
+
 ### Recommended bump commands
 
 From the project root, use one of the npm scripts:
@@ -544,6 +627,29 @@ current session tests and implementation when changing session behavior.
 | Persisted + restored | Dataset visibility per viewer/mode (`AlignedTo`/`Aligned`), representation list (`type`, `colorTheme`, `visible`), highlights (subunit/chain/residue), inspect toggles (subunit/chain/residue per viewer/mode), selected subunit/chain/residue(s), selection display mode + dim settings (per mode), zoom controls (global + per viewer), clipping controls (per viewer), fog settings (per viewer), camera snapshots (per viewer), sync enabled + active viewer, chain-finder queries, UniProt label toggle (legacy + per viewer), color-theme library + selected theme per mode, resolved UniProt gene-name cache. |
 | Persisted but restore has caveats | Camera/clipping/fog only restore when corresponding dataset/plugin state is available. If required files are missing or loaded later, those values may restore partially. Legacy `selectionDisplay` payloads (single mode) are restored to both modes as a compatibility fallback. Inspect/highlight restoration depends on chain/residue IDs being present in the loaded structures. |
 | Not persisted (known gaps) | Per-representation style parameters beyond `type`/`colorTheme`/`visible` (for example opacity sliders and other representation params), transient panel open/closed UI state, temporary diagnostics (realignment debug/status history), and ephemeral in-progress interaction state. |
+
+Native Mol* residue highlights are saved separately from checked residues and
+the shared highlight toggle, with their dataset, source viewer, chain and
+residue IDs, and exact Mol* unit indices. On session load the structure hash,
+units and indices are checked before reconstructing the source selection and
+mirroring its markers. Sessions without this optional field do not infer native
+highlights from checked residues. If the structure is unavailable or
+incompatible, restoration logs a warning instead of broadening the selection.
+Residue selection IDs distinguish author numbers and insertion codes, including
+blank codes, so that mirroring and the residue controls do not conflate them.
+Additional chain slots retain residue selections by dataset and chain ID.
+Session exports associate each additional chain ID with its residue IDs, including
+empty selections; sessions without that optional data use the normal default
+selection. Changing or removing a slot cascades to later slots and clears their
+residue state and tracked native markers.
+All slots use ordered, per-dataset chain/residue selection state. An uninitialized
+residue selection is distinct from an explicitly empty one, so newly selected
+chains can default to all residues without changing an empty session selection.
+The session serialization format remains unchanged.
+Adjacent chain reordering swaps complete selection entries within one dataset;
+it does not use replacement handlers or cascade-clear subsequent slots. Native
+residue highlights and inspect targets follow their chain IDs, while alignment
+and shared-residue comparisons continue to use their existing slot positions.
 
 ### Round-Trip Guarantees
 
@@ -690,6 +796,25 @@ Install the Chromium browser used by the configured E2E suite:
 npx playwright install chromium
 ```
 
+The package versions and lockfile determine the required browser revision.
+Check the installed package and the expected browser paths with:
+
+```sh
+npx playwright --version
+npx playwright install chromium --dry-run
+```
+
+The dry run does not verify that those browsers are installed or executable.
+The normal headless E2E suite uses the corresponding Chromium headless shell;
+an existing full Chrome binary alone may not be sufficient. Install with the
+project's own Playwright version after updating dependencies. If a download
+stalls or fails, capture the install output and check network, proxy and
+certificate settings; see the official
+[browser download guidance](https://playwright.dev/docs/browsers#install-behind-a-firewall-or-a-proxy).
+Updating Playwright changes the expected browser revision but does not itself
+fix a download or system-dependency problem. On WSL, a checkout in the Linux
+filesystem can avoid some issues associated with Windows-mounted filesystems.
+
 
 ### Running E2E Tests
 
@@ -702,10 +827,36 @@ npx playwright install chromium
 - Run WebGL-focused E2E checks with `npm run test:e2e:webgl` (or `npm run test:e2e:webgl:reuse`).
 
 Playwright is configured with a `webServer` entry and starts `npm run dev` on port `5173`.
+Tests navigate relative to Playwright's `baseURL`; if using an alternative
+configuration and port, update both `baseURL` and `webServer` together so tests
+run against the intended server.
 - `npm run test:e2e` uses strict mode (`reuseExistingServer: false`) and fails if `5173` is already in use.
 - `npm run test:e2e:reuse` sets `PW_E2E_REUSE_SERVER=1` and reuses an existing dev server on `5173`.
 - `npm run test:e2e:webgl` sets `PW_E2E_FORCE_WEBGL=1` and runs WebGL-gated specs in single-worker mode with WebGL launch flags.
 - `npm run test:e2e:webgl:reuse` combines `PW_E2E_FORCE_WEBGL=1` with `PW_E2E_REUSE_SERVER=1`.
+
+#### Troubleshooting Parallel E2E Failures
+
+All E2E runs default to one worker to limit resource contention between the
+large molecular structures and WebGL viewers. To investigate parallel execution
+on a machine with sufficient resources, override the default explicitly:
+
+```sh
+npm run test:e2e -- --workers=4
+```
+
+This keeps the normal browser settings while changing the worker count. If a
+parallel run fails or times out, stop other test runs and rerun without the
+override. For forced-WebGL checks, use `npm run test:e2e:webgl`, which defaults to one worker
+and uses different browser launch flags. A serial pass can indicate concurrency
+or resource sensitivity, but does not prove the cause: investigate repeatable
+failures, including possible application or test races.
+
+Workers in one Playwright run share its dev server; they do not each start a
+server on port `5173`. In strict mode, an occupied port prevents startup.
+To avoid conflicts, run independent suites one at a time, or give each its own
+server port and output directory. When changing ports, configure both `baseURL`
+and `webServer` together. Reuse mode can instead connect to an existing server.
 
 #### Expected skipped tests in normal (`test:e2e`) runs
 
