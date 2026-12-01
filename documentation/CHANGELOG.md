@@ -3,6 +3,8 @@ A chronological version based list of changes.
 
 ## [Unreleased]
 
+## [v0.27.0]
+
 - Add release-governance guidance for single-maintainer operation, including a documented maintainer-override path, minimum release checks, and recommended GitHub branch-protection/bypass setup.
 - Adopt Bootstrap-backed button styling for key controls by adding explicit button `className` variants and corresponding `App.css` updates, improving visual clarity and making active/disabled interaction states easier to distinguish.
 - Use neutral grey (`#808080`) for chains and residue types omitted from loaded custom colour themes, including colour-editor swatches. Preserve built-in Default palettes and export only explicit custom theme entries.
