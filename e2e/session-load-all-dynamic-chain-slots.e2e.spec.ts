@@ -4,7 +4,7 @@
  * Covers: 4ug0.cif and 6xu8.cif datasets, chain selection, and dynamic chain slot interactions.
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
- * @author Copilot, Andy Turner <agdturner@gmail.com>
+ * @author Copilot, Andy Turner
  * @version 1.3.0
  * @lastModified 2026-11-26
  */

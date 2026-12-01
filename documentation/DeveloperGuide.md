@@ -556,6 +556,9 @@ project-authored source file lacks these fields, add them when modifying it.
 Do not treat file versions as application release versions or modify
 third-party or generated files solely to add metadata.
 
+For author metadata in source headers, list contributor names without personal
+email addresses.
+
 ### Recommended bump commands
 
 From the project root, use one of the npm scripts:
@@ -955,8 +958,9 @@ The following scripts are available in `package.json`:
 
 If you contribute changes, please submit a Pull Request that includes documentation updates and, if appropriate, includes tests.
 
-The project lists contributors in `package.json`. Contributors may add their details
-there and to the authors in the header of source files they modify.
+The project lists contributors in `package.json`. Contributors may add their names
+there and to the authors in the header of source files they modify. Do not add
+personal email addresses to source-file metadata.
 
 For contribution ideas, bug reports, or feature requests, please visit the [GitHub Issues page](https://github.com/ribocode-slola/ribocode1/issues).
 

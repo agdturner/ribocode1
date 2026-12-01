@@ -4,7 +4,7 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
  * 
- * @author Copilot, Andy Turner <agdturner@gmail.com>
+ * @author Copilot, Andy Turner
  * @version 1.0.1
  * @lastModified 2026-06-11
  * @see https://github.com/ribocode-slola/ribocode1

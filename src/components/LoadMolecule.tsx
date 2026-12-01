@@ -8,9 +8,9 @@ export const repTypeSelectIdSuffix = 'representation-type';
  * 
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
  * 
- * @author Andy Turner <agdturner@gmail.com>
+ * @author Andy Turner, Louise Grimble
  * @version 1.2.0
- * @lastModified 2026-11-26
+ * @lastModified 2026-12-01
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import React from 'react';

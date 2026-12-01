@@ -2,7 +2,7 @@
  * Playwright E2E test for chain alignment performance metrics using 6XU6 -> 6XU8 on chain CU.
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
- * @author Copilot, Andy Turner <agdturner@gmail.com>
+ * @author Copilot, Andy Turner
  * @version 1.1.1
  * @lastModified 2026-11-26
  * @see https://github.com/ribocode-slola/ribocode1

@@ -1,7 +1,12 @@
 /**
  * Browser coverage for Mol* viewport styling and advanced controls.
  *
- * Copyright (c) 2024-now Ribocode contributors, licensed under MIT.
+ * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
+ *
+ * @author Andy Turner
+ * @version 1.0.0
+ * @lastModified 2026-12-01
+ * @see https://github.com/ribocode-slola/ribocode1
  */
 import { expect, test } from '@playwright/test';
 import { nativeClippingLaunchOptions } from './helpers/native-clipping';

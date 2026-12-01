@@ -2,7 +2,7 @@
  * Playwright E2E tests for subunit re-alignment button state transitions.
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
- * @author Copilot, Andy Turner <agdturner@gmail.com>
+ * @author Copilot, Andy Turner
  * @version 1.0.1
  * @lastModified 2026-11-26
  * @see https://github.com/ribocode-slola/ribocode1

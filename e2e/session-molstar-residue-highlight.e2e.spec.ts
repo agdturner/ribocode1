@@ -2,7 +2,7 @@
  * Verify a Mol* residue selection remains highlighted after a session round trip.
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT.
- * @author Copilot, Andy Turner <agdturner@gmail.com>
+ * @author Copilot, Andy Turner
  * @version 1.1.0
  * @lastModified 2026-11-26
  */

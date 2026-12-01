@@ -3,7 +3,7 @@
  * 
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
  * 
- * @author Andy Turner <agdturner@gmail.com>
+ * @author Andy Turner
  * @version 1.1.0
  * @lastModified 2026-11-05
  * @see https://github.com/ribocode-slola/ribocode1

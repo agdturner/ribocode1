@@ -1,3 +1,13 @@
+/**
+ * Tests for useSessionSave hook.
+ *
+ * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
+ *
+ * @author Andy Turner
+ * @version 1.0.0
+ * @lastModified 2026-12-01
+ * @see https://github.com/ribocode-slola/ribocode1
+ */
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';

@@ -4,7 +4,7 @@
  * Provides utilities for setting up native clipping launch options and verifying clipping behavior.
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
- * @author Copilot, Andy Turner <agdturner@gmail.com>
+ * @author Copilot, Andy Turner
  * @version 1.0.0
  * @lastModified 2026-06-11
  */

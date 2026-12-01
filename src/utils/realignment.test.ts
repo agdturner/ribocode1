@@ -1,3 +1,13 @@
+/**
+ * Tests for realignment pair tracking utilities.
+ *
+ * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
+ *
+ * @author Andy Turner
+ * @version 1.0.0
+ * @lastModified 2026-12-01
+ * @see https://github.com/ribocode-slola/ribocode1
+ */
 import { describe, expect, it } from 'vitest';
 import { addRealignPair, hasRealignPair, makeRealignPairKey } from './realignment';
 

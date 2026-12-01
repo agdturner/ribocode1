@@ -55,7 +55,9 @@
   },
   "author": "Ribocode Contributors",
   "contributors": [
-    "Andy Turner <agdturner@gmail.com>"
+    "Andy Turner",
+    "Copilot",
+    "Louise Grimble"
   ],
   "license": "MIT",
   "dependencies": {
