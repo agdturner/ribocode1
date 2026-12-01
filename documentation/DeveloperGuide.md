@@ -607,6 +607,34 @@ git remote -v
 
 The workflow matches tag pushes, validates the full `vX.Y.Z` format against `package.json`, and only publishes in `ribocode-slola/ribocode1`. Neither a branch beginning with `v` nor a tag pushed to a fork publishes an official release. A GitHub Release created manually on a fork stays there: a tag can be pushed elsewhere, but release notes and uploaded assets are not transferred.
 
+### Maintainer override policy
+
+The default release path is checklist + review. When only one maintainer is
+available, or an urgent release is required, the maintainer may override review
+requirements and proceed if all of the following are true:
+
+1. The override reason is documented in the PR and release notes (for example
+   `sole maintainer available` or `urgent hotfix`).
+2. Minimum quality checks are completed and recorded:
+   - `npm run release:check`
+   - relevant tests for the scope
+   - changelog and version alignment
+3. The deployed source SHA is verified before tagging, as required in the
+   checklist above.
+4. If any usual gate was skipped, create a follow-up issue that captures what
+   was skipped and why.
+
+### GitHub settings for single-maintainer operation
+
+To keep guardrails while still allowing emergency progress:
+
+- Keep branch protection on `main` and require status checks.
+- If approval rules block sole-maintainer releases, allow maintainer/admin
+  bypass for protected branches and document each bypass reason in the PR.
+- Limit deploy/tag permissions to maintainers.
+- Prefer deploying from upstream `main` merge commits only (never from local-only
+  commits).
+
 
 ## Roadmap
 
