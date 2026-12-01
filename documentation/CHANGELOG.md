@@ -4,6 +4,7 @@ A chronological version based list of changes.
 ## [Unreleased]
 
 - Use neutral grey (`#808080`) for chains and residue types omitted from loaded custom colour themes, including colour-editor swatches. Preserve built-in Default palettes and export only explicit custom theme entries.
+- Add Louise Grimble to project contributors metadata and align touched source-file headers with contributor attribution while omitting personal email addresses from updated metadata.
 
 ## [v0.26.0]
 
