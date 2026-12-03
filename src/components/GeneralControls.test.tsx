@@ -13,6 +13,8 @@ import { render, fireEvent } from '@testing-library/react';
 import GeneralControls, { idSuffix as generalControlsIdSuffix } from './GeneralControls';
 import type { ViewerKey } from '../types/ribocode';
 import { A, B } from '../constants/ribocode';
+import 'bootstrap/dist/css/bootstrap.min.css';
+import '../styles/bootstrap-custom.css';
 
 describe('GeneralControls', () => {
   it('renders and responds to user input', () => {
@@ -175,5 +177,35 @@ describe('GeneralControls', () => {
       'title',
       'Disabled until compatible residues are selected in both viewers.'
     );
+  });
+
+  it('keeps disabled buttons hoverable so native title tooltips can appear', () => {
+    const props = {
+      viewerA: {},
+      viewerB: {},
+      activeViewer: 'A' as ViewerKey,
+      syncEnabled: false,
+      setSyncEnabled: vi.fn(),
+      syncDisabled: true,
+      selectedChainIdAlignedTo: '',
+      selectedChainIdAligned: '',
+      realignmentExists: false,
+      handleRealignToChains: vi.fn(),
+      canRealignToResidues: false,
+      residueRealignmentExists: false,
+      residueRealignSummary: '0 to 0',
+      handleRealignToResidues: vi.fn(),
+      selectedSubunitAlignedTo: 'Large',
+      selectedSubunitAligned: 'Small',
+      subunitRealignmentExists: false,
+      canRealignToSubunits: false,
+      handleRealignToSubunits: vi.fn(),
+    };
+
+    const { getByRole } = render(<GeneralControls {...props} />);
+    const disabledAlignChainsButton = getByRole('button', { name: 'Align Chains' });
+
+    expect(disabledAlignChainsButton).toBeDisabled();
+    expect(getComputedStyle(disabledAlignChainsButton).pointerEvents).toBe('auto');
   });
 });

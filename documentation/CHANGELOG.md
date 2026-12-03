@@ -3,6 +3,8 @@ A chronological version based list of changes.
 
 ## [Unreleased]
 
+- Restore native title-tooltip availability on disabled Bootstrap-styled controls by overriding disabled button pointer-event behavior, and add a regression test covering hoverability for disabled General Controls buttons.
+
 ## [v0.27.0]
 
 - Add release-governance guidance for single-maintainer operation, including a documented maintainer-override path, minimum release checks, and recommended GitHub branch-protection/bypass setup.

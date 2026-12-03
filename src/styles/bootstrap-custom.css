@@ -24,3 +24,12 @@
     opacity: 1;
     color: #fff;
 }
+
+/*
+ * Bootstrap disables pointer events on disabled buttons by default.
+ * Re-enable hover so native title tooltips remain accessible.
+ */
+.btn:disabled {
+    pointer-events: auto;
+    cursor: not-allowed;
+}
