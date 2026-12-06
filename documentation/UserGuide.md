@@ -433,6 +433,12 @@ Ribosome data can be downloaded from the [RCSB Protein Data Bank](https://www.rc
 
 Synchronization is `Off` by default. If selected to be `On`, camera changes (rotation/pan/zoom) from the active viewer are propagated to the other viewer as relative deltas.
 
+### Experimental comparison movie
+
+Load both datasets, select corresponding chains, use `Align Chains`, and zoom to the chosen chain in each viewer. For example, use `6XU6.cif` as AlignedTo, `6xu8.cif` as Aligned, and select author chain `CU` in each. Wait for zooming to finish, then open `Comparison movie (experimental)`. Choose a horizontal or vertical orbit and duration, and use `Preview orbit` or `Export MP4`. Stop cancels the current operation. Both cameras are restored afterwards, and the previous synchronization setting is preserved.
+
+The animation rotates each camera around its own current target, using the existing orientation and zoom; it does not align, focus, or equalize the two views. For matched framing, check the views before starting. Stop any other Mol* animations first. Export creates a side-by-side 720 × 392 H.264 MP4 at 12 frames per second, labelled by dataset role and selected chain. Each exported viewport is square, so its framing may differ from the on-screen viewer. To keep this experimental export practical, image-pass multisampling and illumination are disabled during rendering and restored afterwards. Rendering runs locally and can take considerably longer than the movie duration for large structures. Avoid changing viewer settings until it finishes.
+
 Please refer to the [Mol* viewer Documentation](https://molstar.org/viewer-docs/) for details of the Mol* UI. Each Ribocode viewer shows the Mol* 3D canvas and viewport buttons, while the additional Mol* panels (sequence, left panel, structure tools and log) are hidden by default. Use `Show Advanced Mol* Controls` in a column to open them below that viewer, and `Hide Advanced Mol* Controls` to close them. When selection mode is active, its toolbar appears across the top of the viewer; scroll the toolbar horizontally if the column is too narrow to show every action.
 
 Users can save and load a session via the `Session` menu. A `Load` rather than a `Load all` does not load the data. For security reasons data loading is a manual process, but once the `AlignedTo` and `Aligned` data are selected, the representations are recreated and the loaded session should be in the same state as when the session was saved.

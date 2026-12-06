@@ -44,6 +44,7 @@ import { useSubunitState } from './hooks/useSubunitState';
 import { allowedRepresentationTypes, AllowedRepresentationType } from './types/ribocode';
 import GeneralControls from './components/GeneralControls';
 import { ViewerState } from './components/RibocodeViewer';
+import ComparisonMovie from './components/ComparisonMovie';
 import { useMolstarViewer } from './hooks/useMolstarViewer';
 import { loadMoleculeFileToViewer } from 'molstar/lib/extensions/ribocode/structure';
 import { Asset } from 'molstar/lib/mol-util/assets';
@@ -1092,6 +1093,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [viewerBReady, setViewerBReady] = useState(false);
     const [syncEnabled, setSyncEnabled] = useState(false);
     const [isRestoringSessionCameras, setIsRestoringSessionCameras] = useState(false);
+    const [isComparisonMovieRunning, setIsComparisonMovieRunning] = useState(false);
     const [showUniprotAccessionInChainLabelsA, setShowUniprotAccessionInChainLabelsA] = useState(true);
     const [showUniprotAccessionInChainLabelsB, setShowUniprotAccessionInChainLabelsB] = useState(true);
     const [selectionDisplayByMode, setSelectionDisplayByMode] = useState<SelectionDisplayByMode>({
@@ -8742,7 +8744,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         viewerB={viewerB.ref.current}
                         activeViewer={activeViewer}
                         syncEnabled={syncEnabled}
-                        syncSuspend={isRestoringSessionCameras}
+                        syncSuspend={isRestoringSessionCameras || isComparisonMovieRunning}
                         setSyncEnabled={setSyncEnabled}
                         syncDisabled={!viewerA.isMoleculeAlignedLoaded || !viewerB.isMoleculeAlignedLoaded}
                         sessionMenu={(
@@ -8960,6 +8962,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         subunitRealignmentExists={subunitRealignmentExists}
                         canRealignToSubunits={canRealignToSubunits}
                         handleRealignToSubunits={handleRealignToSubunits}
+                    />
+                    <ComparisonMovie
+                        viewerA={viewerA.ref.current}
+                        viewerB={viewerB.ref.current}
+                        chainA={selectedChainIdAlignedTo}
+                        chainB={selectedChainIdAligned}
+                        onRunningChange={setIsComparisonMovieRunning}
                     />
                     {experimentalMultiChain && (
                         <section aria-label="Experimental multi-chain alignment report" role="status">
