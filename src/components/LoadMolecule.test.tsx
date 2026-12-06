@@ -688,7 +688,7 @@ describe('LoadDataRow', () => {
         expect(dimToggle).toBeInTheDocument();
         expect(dimToggle).toHaveAttribute(
             'title',
-            'Dim unselected is currently Off. Turn it On to grey and de-emphasize unselected atoms/residues while keeping selected chain emphasized.'
+            'Dim unselected is currently Off. Turn it On to grey and adjust the opacity of unselected atoms/residues while keeping selected chains emphasized.'
         );
         expect(dimToggle).toHaveAttribute('aria-pressed', 'false');
         fireEvent.click(dimToggle);
@@ -726,7 +726,7 @@ describe('LoadDataRow', () => {
         const dimToggle = document.getElementById('test-viewer-a-dim-unselected-toggle-btn') as HTMLButtonElement;
         expect(dimToggle).toHaveAttribute(
             'title',
-            'Dim unselected is currently Off. Turn it On to grey and de-emphasize unselected atoms/residues while keeping selected residues emphasized.'
+            'Dim unselected is currently Off. Turn it On to grey and adjust the opacity of unselected atoms/residues while keeping selected residues emphasized.'
         );
     });
 

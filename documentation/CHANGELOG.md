@@ -3,7 +3,9 @@ A chronological version based list of changes.
 
 ## [Unreleased]
 
+- Make the `Dim unselected` slider control actual opacity of grey unselected regions, with 100% opaque and 0% transparent; preserve the setting in sessions.
 - Add an experimental comparison movie control for synchronized horizontal or vertical orbit previews and side-by-side MP4 exports. The prototype preserves the existing camera framing and restores both cameras and the sync setting afterwards.
+- Fix `Dim unselected` so all selected chains remain undimmed in chain theme mode, and selected residues across all chain slots remain undimmed in residue theme mode. Add unit and browser regression coverage for multiple selections in both datasets and viewers.
 - Restore native title-tooltip availability on disabled Bootstrap-styled controls by overriding disabled button pointer-event behavior, and add a regression test covering hoverability for disabled General Controls buttons.
 
 ## [v0.27.0]

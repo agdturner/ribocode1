@@ -117,7 +117,7 @@ The UI layout is as follows:
         - Includes:
           - `Zoom extraRadius` and `minRadius`.
           - `Highlight display` (`Highlight (halo)`, `Colour overlay`, `Hybrid`).
-          - `Dim unselected` with adjustable `Strength`.
+          - `Dim unselected` with adjustable `Unselected opacity`.
       - `Subunit Controls`
         - Hidden by default.
         - For subunit selection, zoom, highlight and inspection via:
@@ -195,7 +195,7 @@ The UI layout is as follows:
         - Includes:
           - `Zoom extraRadius` and `minRadius`.
           - `Highlight display` (`Highlight (halo)`, `Colour overlay`, `Hybrid`).
-          - `Dim unselected` with adjustable `Strength`.
+          - `Dim unselected` with adjustable `Unselected opacity`.
       - `Subunit Controls`
         - Hidden by default.
         - For subunit selection, zoom, highlight and inspection via:
@@ -418,6 +418,7 @@ Next, the user can do several things:
 * As an `Aligned` dataset is loaded, it's atom positions are centralized and aligned with the centralized `AlignedTo` atom positions using an algorithm.
 * In `Viewer A`, the loaded `Aligned` dataset is hidden by default. Use the `Aligned` visibility (eye) button in `MoleculeUI` to show it.
 * If a chain is selected, residue selection from that chain is supported and the `Zoom`, `Highlight` and `Inspect` controls become actionable for the chain.
+* With `Dim unselected` enabled, a chain theme keeps all selected chains undimmed, including additional selection slots; a residue theme keeps the selected residues across those slots undimmed. Unselected regions are grey and their transparency is controlled by `Unselected opacity`: 100% is opaque and 0% is fully transparent. The setting is independent for AlignedTo and Aligned and does not require the highlight buttons to be on.
 * Every selected chain has its own residue controls, including dynamically added `Select 4` and later slots. Open a slot and choose `Show Residue Controls` to select residues, use bulk or residue-type actions, and zoom, highlight or inspect them. `Select Shared` compares the corresponding slots in the two datasets. Removing or changing a chain clears later slots and their residue selections. Session save/load preserves each chain's residue selections, including an empty selection.
 * Use the `Up` and `Down` buttons beside a selected chain to swap it with the adjacent selected chain. Its residue selection moves with it. Reordering affects only that dataset, and the new order is saved in sessions. `Select 1` is the primary chain used by default chain alignment, while `Select Shared` compares corresponding slots, so moving a chain can change those pairings.
 * Residue labels in `Select` follow Mol* style: `code number [auth n]` (for example `GLY 70 [auth 70]`, `A 12 [auth 12]`).
@@ -443,7 +444,7 @@ Please refer to the [Mol* viewer Documentation](https://molstar.org/viewer-docs/
 
 Users can save and load a session via the `Session` menu. A `Load` rather than a `Load all` does not load the data. For security reasons data loading is a manual process, but once the `AlignedTo` and `Aligned` data are selected, the representations are recreated and the loaded session should be in the same state as when the session was saved.
 
-Session `uiState` persists `Residue Zoom` settings, per-dataset `Include UniProt accession in labels` settings, highlight toggle states, and selection display preferences (`Highlight display`, `Dim unselected`, and `Strength`), so visual behavior is restored consistently when a session is loaded.
+Session `uiState` persists `Residue Zoom` settings, per-dataset `Include UniProt accession in labels` settings, highlight toggle states, and selection display preferences (`Highlight display`, `Dim unselected`, and `Unselected opacity`), so visual behavior is restored consistently when a session is loaded.
 
 Residue highlights created by Mol* selections are also saved and restored when
 the corresponding dataset is loaded. If a residue highlight was turned off

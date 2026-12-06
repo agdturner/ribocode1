@@ -151,15 +151,15 @@ const getHighlightDisplayTooltip = (selectionDisplayMode: 'halo' | 'overlay' | '
     `Choose how highlights are displayed, currently set to ${selectionDisplayMode}.`;
 
 const getDimUnselectedTooltip = (dimUnselected: boolean, colorMode: 'chain' | 'residue-type'): string => {
-    const scopeLabel = colorMode === 'residue-type' ? 'selected residues' : 'selected chain';
+    const scopeLabel = colorMode === 'residue-type' ? 'selected residues' : 'selected chains';
     return dimUnselected
-        ? `Dim unselected is currently On. Greys and de-emphasizes unselected atoms/residues while keeping ${scopeLabel} emphasized. Click to turn it Off.`
-        : `Dim unselected is currently Off. Turn it On to grey and de-emphasize unselected atoms/residues while keeping ${scopeLabel} emphasized.`;
+        ? `Dim unselected is currently On. Greys and adjusts the opacity of unselected atoms/residues while keeping ${scopeLabel} emphasized. Click to turn it Off.`
+        : `Dim unselected is currently Off. Turn it On to grey and adjust the opacity of unselected atoms/residues while keeping ${scopeLabel} emphasized.`;
 };
 
 const getDimOpacityTooltip = (dimUnselected: boolean): string =>
     dimUnselected
-        ? 'Adjust opacity strength applied to unselected atoms/residues.'
+        ? 'Adjust opacity of unselected atoms/residues: 100% is opaque and 0% is fully transparent.'
         : 'Disabled until Dim unselected is turned On.';
 
 const getSubunitSelectTooltip = (disabled: boolean, selectedSubunit: RibosomeSubunitType): string =>
@@ -1324,7 +1324,7 @@ interface LoadDataRowProps {
                                 Dim unselected: {dimUnselected ? 'On' : 'Off'}
                             </button>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <label htmlFor={`${idPrefix}-dim-unselected-strength`}>Opacity</label>
+                                <label htmlFor={`${idPrefix}-dim-unselected-strength`}>Unselected opacity</label>
                                 <input
                                     id={`${idPrefix}-dim-unselected-strength`}
                                     type="range"

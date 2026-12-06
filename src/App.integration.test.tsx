@@ -61,6 +61,7 @@ vi.mock('./utils/structure', async (importOriginal) => ({
   focusLociOnSubunit: vi.fn(),
   clearStructureHighlightOverpaint: vi.fn(),
   applyStructureDimOverlay: vi.fn(),
+  updateStructureDimTransparency: vi.fn(),
   highlightLociOnChain: vi.fn(),
   highlightLociOnResidues: vi.fn(),
   highlightLociOnSubunit: vi.fn(),
@@ -1329,6 +1330,18 @@ describe('App integration: AlignedTo and Aligned loading', () => {
         dimUnselected: false,
         dimStrength: 0.45,
       },
+    });
+    fireEvent.change(document.getElementById('viewer-column-A-alignedto-dim-unselected-strength') as HTMLInputElement, { target: { value: '20' } });
+    const onSessionLoaded = (globalThis as any).__onSessionLoaded as (session: any, files: Record<string, File>) => Promise<void>;
+    await act(async () => {
+      await onSessionLoaded(session, {
+        '4ug0.cif': loadTestFile('4ug0.cif'),
+        '6xu8.cif': loadTestFile('6xu8.cif'),
+      });
+    });
+    await waitFor(() => {
+      expect((document.getElementById('viewer-column-A-alignedto-dim-unselected-strength') as HTMLInputElement).value).toBe('70');
+      expect(document.getElementById('viewer-column-A-alignedto-dim-unselected-toggle-btn')).toHaveAttribute('aria-pressed', 'true');
     });
   });
 
