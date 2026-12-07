@@ -1,6 +1,6 @@
 import { Camera } from 'molstar/lib/mol-canvas3d/camera';
 import { Vec3 } from 'molstar/lib/mol-math/linear-algebra';
-import { orbitSnapshot } from './comparisonMovie';
+import { movieHeader, orbitSnapshot } from './comparisonMovie';
 
 describe('comparison movie orbit', () => {
     const snapshot = {
@@ -29,5 +29,12 @@ describe('comparison movie orbit', () => {
                 expect(result.up[i]).toBeCloseTo(snapshot.up[i]);
             }
         }
+    });
+
+    it('labels movie views by dataset name, falling back to the dataset role', () => {
+        expect(movieHeader('6XU6', 'AlignedTo', 'CU')).toBe('6XU6: CU');
+        expect(movieHeader(' 6XU8 ', 'Aligned', 'Zooming in: CU')).toBe('6XU8: Zooming in: CU');
+        expect(movieHeader('', 'Aligned', 'CU')).toBe('Aligned: CU');
+        expect(movieHeader(undefined, 'AlignedTo', '')).toBe('AlignedTo');
     });
 });

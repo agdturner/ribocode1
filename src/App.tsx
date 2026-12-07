@@ -3167,6 +3167,25 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 viewerA: viewerA.ref.current?.canvas3d?.camera?.getSnapshot?.(),
                 viewerB: viewerB.ref.current?.canvas3d?.camera?.getSnapshot?.(),
             }),
+            getAlignedRepresentationTransforms: () => [viewerA.ref.current, viewerB.ref.current].map((plugin, index) => {
+                const ref = index === 0 ? molstarA.structureRefs[Aligned] : molstarB.structureRefs[Aligned];
+                const structure = plugin?.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === ref);
+                return structure?.components.flatMap(component => component.representations.flatMap(rep =>
+                    rep.cell.obj?.data.repr ? [Array.from(rep.cell.obj.data.repr.state.transform)] : [])) ?? [];
+            }),
+            /** Largest distance between Aligned render culling-bound centres and their drawn positions. */
+            getAlignedRenderBoundsError: () => Math.max(0, ...[viewerA.ref.current, viewerB.ref.current].flatMap((plugin, index) => {
+                const ref = index === 0 ? molstarA.structureRefs[Aligned] : molstarB.structureRefs[Aligned];
+                const structure = plugin?.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === ref);
+                return structure?.components.flatMap(component => component.representations.flatMap(rep =>
+                    (rep.cell.obj?.data.repr?.renderObjects ?? []).flatMap(object => {
+                        const values = object.values as any;
+                        if (!values.aTransform || !values.invariantBoundingSphere || values.instanceCount?.ref.value !== 1) return [];
+                        const expected = Vec3.transformMat4(Vec3(), values.invariantBoundingSphere.ref.value.center,
+                            Mat4.fromArray(Mat4(), values.aTransform.ref.value, 0));
+                        return [Vec3.distance(expected, values.boundingSphere.ref.value.center)];
+                    }))) ?? [];
+            })),
             getChainOverpaintCounts: (viewerKey: ViewerKey, mode: typeof AlignedTo | typeof Aligned, chainId: string, residueIds?: string[]) => {
                 const plugin = viewerKey === A ? viewerA.ref.current : viewerB.ref.current;
                 const structureRef = (viewerKey === A ? molstarA : molstarB).structureRefs[mode];
@@ -4055,7 +4074,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     }, [viewerA.ref, viewerB.ref]);
 
     useEffect(() => {
-        if (!viewerAReady) return;
+        if (!viewerAReady || isComparisonMovieRunning) return;
         const plugin = viewerA.ref.current;
         const stateChanged = plugin?.canvas3d?.camera?.stateChanged;
         if (!stateChanged || typeof stateChanged.subscribe !== 'function') return;
@@ -4077,10 +4096,10 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             }
             subscription?.unsubscribe?.();
         };
-    }, [viewerAReady, syncClippingFromMolstarCameraEvent, viewerA.ref]);
+    }, [viewerAReady, isComparisonMovieRunning, syncClippingFromMolstarCameraEvent, viewerA.ref]);
 
     useEffect(() => {
-        if (!viewerBReady) return;
+        if (!viewerBReady || isComparisonMovieRunning) return;
         const plugin = viewerB.ref.current;
         const stateChanged = plugin?.canvas3d?.camera?.stateChanged;
         if (!stateChanged || typeof stateChanged.subscribe !== 'function') return;
@@ -4102,7 +4121,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             }
             subscription?.unsubscribe?.();
         };
-    }, [viewerBReady, syncClippingFromMolstarCameraEvent, viewerB.ref]);
+    }, [viewerBReady, isComparisonMovieRunning, syncClippingFromMolstarCameraEvent, viewerB.ref]);
 
     const toggleViewerAAlignedTo = {
         handleButtonClick: async () => {
@@ -9030,6 +9049,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         viewerB={viewerB.ref.current}
                         chainA={selectedChainIdAlignedTo}
                         chainB={selectedChainIdAligned}
+                        datasetNames={[
+                            viewerA.moleculeAlignedTo?.label ?? viewerB.moleculeAlignedTo?.label ?? '',
+                            viewerB.moleculeAligned?.label ?? viewerA.moleculeAligned?.label ?? '',
+                        ]}
+                        referenceSelections={alignedToSelections.slots}
+                        movingSelections={alignedSelections.slots}
+                        structureRefs={[[structureRefAAlignedTo, structureRefAAligned], [structureRefBAlignedTo, structureRefBAligned]]}
                         onRunningChange={setIsComparisonMovieRunning}
                     />
                     {experimentalMultiChain && (

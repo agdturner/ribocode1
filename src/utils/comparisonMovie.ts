@@ -59,6 +59,11 @@ export function applyOrbit(viewers: [PluginUIContext, PluginUIContext], snapshot
     });
 }
 
+export function movieHeader(datasetName: string | undefined, role: string, detail: string): string {
+    const name = datasetName?.trim() || role;
+    return detail ? `${name}: ${detail}` : name;
+}
+
 export async function renderComparisonMovie(
     viewers: [PluginUIContext, PluginUIContext],
     snapshots: [Camera.Snapshot, Camera.Snapshot],
@@ -67,6 +72,8 @@ export async function renderComparisonMovie(
     signal: AbortSignal,
     onProgress: (completed: number, total: number) => void,
     chains: [string, string],
+    datasetNames: [string, string],
+    applyFrame?: (phase: number) => [string, string],
 ): Promise<Blob> {
     const fps = 12;
     const size = 360;
@@ -101,7 +108,8 @@ export async function renderComparisonMovie(
         await Promise.all(passes.map(pass => pass.updateBackground()));
         for (let frame = 0; frame < frameCount; frame++) {
             if (signal.aborted) throw new DOMException('Movie cancelled.', 'AbortError');
-            applyOrbit(viewers, snapshots, axis, frame / frameCount);
+            const labels = applyFrame ? applyFrame(frame / frameCount) : chains;
+            if (!applyFrame) applyOrbit(viewers, snapshots, axis, frame / frameCount);
             const left = await passes[0].getImageData(SyncRuntimeContext, size, size);
             const right = await passes[1].getImageData(SyncRuntimeContext, size, size);
             context.fillStyle = '#202020';
@@ -110,8 +118,8 @@ export async function renderComparisonMovie(
             context.putImageData(right, size, header);
             context.fillStyle = '#fff';
             context.font = '16px sans-serif';
-            context.fillText(`AlignedTo (A): ${chains[0]}`, 10, 22, size - 20);
-            context.fillText(`Aligned (B): ${chains[1]}`, size + 10, 22, size - 20);
+            context.fillText(movieHeader(datasetNames[0], 'AlignedTo', labels[0]), 10, 22, size - 20);
+            context.fillText(movieHeader(datasetNames[1], 'Aligned', labels[1]), size + 10, 22, size - 20);
             encoder.addFrameRgba(context.getImageData(0, 0, canvas.width, canvas.height).data);
             onProgress(frame + 1, frameCount);
             await nextFrame();

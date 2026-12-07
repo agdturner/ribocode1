@@ -11,6 +11,14 @@ vi.mock('../utils/comparisonMovie', () => ({
     renderComparisonMovie: vi.fn(),
 }));
 vi.mock('molstar/lib/mol-util/download', () => ({ download: vi.fn() }));
+vi.mock('./ComparisonTour', () => ({ default: () => null }));
+
+const tourProps = {
+    datasetNames: ['6XU6', '6XU8'] as [string, string],
+    referenceSelections: [],
+    movingSelections: [],
+    structureRefs: [[null, null], [null, null]] as [[null, null], [null, null]],
+};
 
 function makeViewer(isAnimating = false) {
     const snapshot = Camera.createDefaultSnapshot();
@@ -26,7 +34,7 @@ describe('ComparisonMovie', () => {
     it('requires both chain selections', () => {
         const a = makeViewer();
         const b = makeViewer();
-        render(<ComparisonMovie viewerA={a.viewer} viewerB={b.viewer} chainA="CU" chainB="" onRunningChange={vi.fn()} />);
+        render(<ComparisonMovie {...tourProps} viewerA={a.viewer} viewerB={b.viewer} chainA="CU" chainB="" onRunningChange={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: /Comparison movie/ }));
         expect(screen.getByRole('button', { name: 'Preview orbit' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Export MP4' })).toBeDisabled();
@@ -36,7 +44,7 @@ describe('ComparisonMovie', () => {
         const a = makeViewer(true);
         const b = makeViewer();
         const onRunningChange = vi.fn();
-        render(<ComparisonMovie viewerA={a.viewer} viewerB={b.viewer} chainA="CU" chainB="CU" onRunningChange={onRunningChange} />);
+        render(<ComparisonMovie {...tourProps} viewerA={a.viewer} viewerB={b.viewer} chainA="CU" chainB="CU" onRunningChange={onRunningChange} />);
         fireEvent.click(screen.getByRole('button', { name: /Comparison movie/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Preview orbit' }));
         expect(screen.getByRole('alert')).toHaveTextContent('Stop other Mol* animations');
@@ -49,7 +57,7 @@ describe('ComparisonMovie', () => {
         const onRunningChange = vi.fn();
         vi.mocked(renderComparisonMovie).mockRejectedValueOnce(new Error('Encoder failed'));
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-        render(<ComparisonMovie viewerA={a.viewer} viewerB={b.viewer} chainA="CU" chainB="CU" onRunningChange={onRunningChange} />);
+        render(<ComparisonMovie {...tourProps} viewerA={a.viewer} viewerB={b.viewer} chainA="CU" chainB="CU" onRunningChange={onRunningChange} />);
         fireEvent.click(screen.getByRole('button', { name: /Comparison movie/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Export MP4' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Encoder failed');
@@ -67,7 +75,7 @@ describe('ComparisonMovie', () => {
             new Promise((_resolve, reject) => {
                 signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
             }));
-        render(<ComparisonMovie viewerA={a.viewer} viewerB={b.viewer} chainA="CU" chainB="CU" onRunningChange={onRunningChange} />);
+        render(<ComparisonMovie {...tourProps} viewerA={a.viewer} viewerB={b.viewer} chainA="CU" chainB="CU" onRunningChange={onRunningChange} />);
         fireEvent.click(screen.getByRole('button', { name: /Comparison movie/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Export MP4' }));
         await waitFor(() => expect(renderComparisonMovie).toHaveBeenCalled());

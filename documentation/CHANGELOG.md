@@ -3,6 +3,7 @@ A chronological version based list of changes.
 
 ## [Unreleased]
 
+- Add an experimental residue comparison tour that uses the current paired selection slots. Each stop realigns the Aligned dataset with an animated rigid transition, zooms in, then orbits horizontally, vertically or both, or flies along the selection's axis. Fly along axis is a side-on tracking shot along one line fitted through both superposed selections; it turns 180° at the far end and returns. Selections with no clear long axis orbit instead. Tours last 24, 48 (default) or 96 seconds, show fit reports, and can be previewed or exported as a side-by-side MP4 with dataset names (such as `6XU6` and `6XU8`) in panel headers. Cameras, alignment and display settings are restored afterwards, and moved Aligned geometry keeps accurate culling bounds so selected chains do not flicker.
 - Make the `Dim unselected` slider control actual opacity of grey unselected regions, with 100% opaque and 0% transparent; preserve the setting in sessions.
 - Add an experimental comparison movie control for synchronized horizontal or vertical orbit previews and side-by-side MP4 exports. The prototype preserves the existing camera framing and restores both cameras and the sync setting afterwards.
 - Fix `Dim unselected` so all selected chains remain undimmed in chain theme mode, and selected residues across all chain slots remain undimmed in residue theme mode. Add unit and browser regression coverage for multiple selections in both datasets and viewers.

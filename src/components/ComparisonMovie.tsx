@@ -2,22 +2,29 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { download } from 'molstar/lib/mol-util/download';
 import { applyOrbit, nextFrame, renderComparisonMovie, type OrbitAxis } from '../utils/comparisonMovie';
+import type { ChainSelection } from '../hooks/useChainSelections';
+import ComparisonTour from './ComparisonTour';
 
 interface Props {
     viewerA: PluginUIContext | null;
     viewerB: PluginUIContext | null;
     chainA: string;
     chainB: string;
+    datasetNames: [string, string];
+    referenceSelections: ChainSelection[];
+    movingSelections: ChainSelection[];
+    structureRefs: [[string | null, string | null], [string | null, string | null]];
     onRunningChange: (running: boolean) => void;
 }
 
-export default function ComparisonMovie({ viewerA, viewerB, chainA, chainB, onRunningChange }: Props) {
+export default function ComparisonMovie({ viewerA, viewerB, chainA, chainB, datasetNames, referenceSelections, movingSelections, structureRefs, onRunningChange }: Props) {
     const [open, setOpen] = useState(false);
     const [axis, setAxis] = useState<OrbitAxis>('horizontal');
     const [seconds, setSeconds] = useState(8);
     const [status, setStatus] = useState('');
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
+    const [tourRunning, setTourRunning] = useState(false);
     const controller = useRef<AbortController | null>(null);
 
     useEffect(() => () => controller.current?.abort(), []);
@@ -49,7 +56,7 @@ export default function ComparisonMovie({ viewerA, viewerB, chainA, chainB, onRu
             if (abort.signal.aborted) return;
             if (exportMovie) {
                 const blob = await renderComparisonMovie(viewers, snapshots, axis, seconds, abort.signal,
-                    (done, total) => setStatus(`Rendering frame ${done} of ${total}...`), [chainA, chainB]);
+                    (done, total) => setStatus(`Rendering frame ${done} of ${total}...`), [chainA, chainB], datasetNames);
                 if (!abort.signal.aborted) {
                     const safeChain = (chain: string) => chain.replace(/[^A-Za-z0-9_-]/g, '_');
                     download(blob, `ribocode-${safeChain(chainA)}-${safeChain(chainB)}-orbit.mp4`);
@@ -103,10 +110,13 @@ export default function ComparisonMovie({ viewerA, viewerB, chainA, chainB, onRu
                     <option value={12}>12 seconds</option>
                 </select>
             </label>{' '}
-            <button type="button" className="btn btn-primary" disabled={busy || !viewerA || !viewerB || !chainA || !chainB} onClick={() => void run(false)}>Preview orbit</button>{' '}
-            <button type="button" className="btn btn-primary" disabled={busy || !viewerA || !viewerB || !chainA || !chainB} onClick={() => void run(true)}>Export MP4</button>
+            <button type="button" className="btn btn-primary" disabled={busy || tourRunning || !viewerA || !viewerB || !chainA || !chainB} onClick={() => void run(false)}>Preview orbit</button>{' '}
+            <button type="button" className="btn btn-primary" disabled={busy || tourRunning || !viewerA || !viewerB || !chainA || !chainB} onClick={() => void run(true)}>Export MP4</button>
             {status && <p role="status">{status}</p>}
             {error && <p role="alert">{error}</p>}
+            <ComparisonTour viewerA={viewerA} viewerB={viewerB} refs={structureRefs} datasetNames={datasetNames}
+                reference={referenceSelections} moving={movingSelections}
+                disabled={busy} onRunningChange={running => { setTourRunning(running); onRunningChange(running); }} />
         </div>}
         {busy && <div style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.02)' }}>
             <div style={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', background: 'white', padding: 8 }}>
