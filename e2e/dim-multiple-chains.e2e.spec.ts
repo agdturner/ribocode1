@@ -15,7 +15,7 @@ async function selectSlot(page: Page, viewer: 'A' | 'B', mode: 'alignedto' | 'al
 }
 
 test('dim unselected excludes every selected chain in each dataset and viewer', async ({ page }) => {
-  test.setTimeout(360000);
+  test.setTimeout(600000);
   await page.addInitScript(() => { (window as any).__RIBOCODE_E2E__ = true; });
   await page.goto('/');
   await page.setInputFiles('#viewer-column-A-alignedto-file-input', path.resolve('data/input/6XU6.cif'));
@@ -114,6 +114,15 @@ test('dim unselected excludes every selected chain in each dataset and viewer', 
   }
   expect(screenshots[0].equals(screenshots[1])).toBe(false);
 
+  // The opacity box steps by 5% with the keyboard arrows.
+  const opacity = page.locator('#viewer-column-A-alignedto-dim-unselected-strength');
+  await opacity.press('ArrowUp');
+  await expect(opacity).toHaveValue('30');
+  for (const viewer of ['A', 'B'] as const) {
+    await expect.poll(async () => (await transparency(viewer, 'AlignedTo', unselected.AlignedTo))?.layers[0]?.value,
+      { timeout: 60000 }).toBeCloseTo(0.7, 5);
+  }
+
   for (const [viewer, mode, key] of [['A', 'alignedto', 'AlignedTo'], ['B', 'aligned', 'Aligned']] as const) {
     const removed = selections[key][3];
     await page.click(`#viewer-column-${viewer}-${mode}-clear-chain4-selection-btn`);
@@ -138,7 +147,7 @@ test('dim unselected excludes every selected chain in each dataset and viewer', 
   await page.click('#viewer-column-A-alignedto-dim-unselected-toggle-btn');
   await expect.poll(nativeTransparency, { timeout: 60000 }).toBeCloseTo(0.3, 5);
   await expect.poll(async () => (await transparency('A', 'AlignedTo', unselected.AlignedTo))?.layers[0]?.value,
-    { timeout: 60000 }).toBeCloseTo(0.75, 5);
+    { timeout: 60000 }).toBeCloseTo(0.7, 5);
   await page.click('#viewer-column-A-alignedto-dim-unselected-toggle-btn');
   await expect.poll(nativeTransparency, { timeout: 60000 }).toBeCloseTo(0.3, 5);
   await expect.poll(async () => (await transparency('A', 'AlignedTo', unselected.AlignedTo))?.layers,

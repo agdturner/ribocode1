@@ -51,6 +51,7 @@ function getResidueTypeDefaultColor(type: string): string {
     return RESIDUE_DEFAULT_PALETTE[index];
 }
 import { RibosomeSubunitType } from '../utils/subunit';
+import PercentInput from './PercentInput';
 
 function getLoadButtonTitle(fileInputLabel: string, disabled: boolean): string {
     if (disabled && fileInputLabel === 'Load Aligned') {
@@ -159,7 +160,7 @@ const getDimUnselectedTooltip = (dimUnselected: boolean, colorMode: 'chain' | 'r
 
 const getDimOpacityTooltip = (dimUnselected: boolean): string =>
     dimUnselected
-        ? 'Adjust opacity of unselected atoms/residues: 100% is opaque and 0% is fully transparent.'
+        ? 'Opacity of unselected atoms/residues: 100% is opaque and 0% is fully transparent. Type a percentage or use the arrows to step by 5%.'
         : 'Disabled until Dim unselected is turned On.';
 
 const getSubunitSelectTooltip = (disabled: boolean, selectedSubunit: RibosomeSubunitType): string =>
@@ -1325,18 +1326,13 @@ interface LoadDataRowProps {
                             </button>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <label htmlFor={`${idPrefix}-dim-unselected-strength`}>Unselected opacity</label>
-                                <input
+                                <PercentInput
                                     id={`${idPrefix}-dim-unselected-strength`}
-                                    type="range"
-                                    min={0}
-                                    max={100}
-                                    step={1}
-                                    value={Math.round(dimUnselectedStrength * 100)}
-                                    onChange={e => onDimUnselectedStrengthChange(Number(e.target.value) / 100)}
+                                    value={dimUnselectedStrength}
+                                    onChange={onDimUnselectedStrengthChange}
                                     disabled={!dimUnselected}
                                     title={getDimOpacityTooltip(dimUnselected)}
                                 />
-                                <span>{Math.round(dimUnselectedStrength * 100)}%</span>
                             </div>
                         </div>
                     </>

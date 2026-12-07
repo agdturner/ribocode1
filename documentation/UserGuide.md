@@ -91,7 +91,7 @@ The UI layout is as follows:
       - Components (representation toggles) for:
         - `AlignedTo`
         - `Aligned`
-      - Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control.
+      - Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control. Opacity is a percentage box (10–100%): type a value or use the arrows to step by 5%.
     - `Load AlignedTo`
       - Button for loading the dataset to align to. Once loaded this is replaced with the name of the AlignedTo data.
     - `Representation Controls`
@@ -107,9 +107,9 @@ The UI layout is as follows:
           - The `x` button to remove a theme is blocked if the selected theme is currently used by any representation in either viewer.
     - `Clipping controls`
       - Hidden by default.
-      - Allows users to modify clipping in Mol* viewer.
-      - `Min Near` controls and syncs with the Mol* Min Near setting. This has a `Reset` to reset to the Mol* default for the current zoom.
-      - `Clip Radius` controls and syncs with the Mol* Clip Radius setting. This has a `Reset` to reset to the Mol* default for the current zoom.
+      - Allows users to modify clipping in Mol* viewer using number boxes (`Min Near` from 0.1 to 100, `Clip Radius` from 0 to 99).
+      - `Min Near` controls and syncs with the Mol* Min Near setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a `Reset` to reset to the Mol* default for the current zoom.
+      - `Clip Radius` controls and syncs with the Mol* Clip Radius setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a `Reset` to reset to the Mol* default for the current zoom.
     - `Select and Zoom Controls`
       - Hidden by default.
       - Allows users to select parts of the AlignedTo data, zoom to it, highlight it and show details of it.
@@ -168,7 +168,7 @@ The UI layout is as follows:
       - Components (representation toggles) for:
         - `Aligned`
         - `AlignedTo`
-      - Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control.
+      - Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control. Opacity is a percentage box (10–100%): type a value or use the arrows to step by 5%.
     - `Load Aligned`
       - Button for loading the dataset to align. Once loaded this is replaced with the name of the Aligned data.
       - Button disabled until AlignedTo data load.
@@ -185,9 +185,9 @@ The UI layout is as follows:
           - The `x` button to remove a theme is blocked if the selected theme is currently used by any representation in either viewer.
     - `Clipping controls`
       - Hidden by default.
-      - Allows users to modify clipping in Mol* viewer.
-      - `Min Near` controls and syncs with the Mol* Min Near setting. This has a `Reset` to reset to the Mol* default for the current zoom.
-      - `Clip Radius` controls and syncs with the Mol* Clip Radius setting. This has a `Reset` to reset to the Mol* default for the current zoom.
+      - Allows users to modify clipping in Mol* viewer using number boxes (`Min Near` from 0.1 to 100, `Clip Radius` from 0 to 99).
+      - `Min Near` controls and syncs with the Mol* Min Near setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a `Reset` to reset to the Mol* default for the current zoom.
+      - `Clip Radius` controls and syncs with the Mol* Clip Radius setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a `Reset` to reset to the Mol* default for the current zoom.
     - `Select and Zoom Controls`
       - Hidden by default.
       - Allows users to select parts of the AlignedTo data, zoom to it, highlight it and show details of it.
@@ -419,7 +419,7 @@ Next, the user can do several things:
 * As an `Aligned` dataset is loaded, it's atom positions are centralized and aligned with the centralized `AlignedTo` atom positions using an algorithm.
 * In `Viewer A`, the loaded `Aligned` dataset is hidden by default. Use the `Aligned` visibility (eye) button in `MoleculeUI` to show it.
 * If a chain is selected, residue selection from that chain is supported and the `Zoom`, `Highlight` and `Inspect` controls become actionable for the chain.
-* With `Dim unselected` enabled, a chain theme keeps all selected chains undimmed, including additional selection slots; a residue theme keeps the selected residues across those slots undimmed. Unselected regions are grey and their transparency is controlled by `Unselected opacity`: 100% is opaque and 0% is fully transparent. The setting is independent for AlignedTo and Aligned and does not require the highlight buttons to be on.
+* With `Dim unselected` enabled, a chain theme keeps all selected chains undimmed, including additional selection slots; a residue theme keeps the selected residues across those slots undimmed. Unselected regions are grey and their transparency is controlled by `Unselected opacity`: 100% is opaque and 0% is fully transparent. Type a whole percentage or use the box's arrows (or the keyboard arrow keys) to step by 5%; values outside the range are corrected when you press Enter or leave the box. The setting is independent for AlignedTo and Aligned and does not require the highlight buttons to be on.
 * Every selected chain has its own residue controls, including dynamically added `Select 4` and later slots. Open a slot and choose `Show Residue Controls` to select residues, use bulk or residue-type actions, and zoom, highlight or inspect them. `Select Shared` compares the corresponding slots in the two datasets. Removing or changing a chain clears later slots and their residue selections. Session save/load preserves each chain's residue selections, including an empty selection.
 * Use the `Up` and `Down` buttons beside a selected chain to swap it with the adjacent selected chain. Its residue selection moves with it. Reordering affects only that dataset, and the new order is saved in sessions. `Select 1` is the primary chain used by default chain alignment, while `Select Shared` compares corresponding slots, so moving a chain can change those pairings.
 * Residue labels in `Select` follow Mol* style: `code number [auth n]` (for example `GLY 70 [auth 70]`, `A 12 [auth 12]`).

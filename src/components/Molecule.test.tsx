@@ -177,7 +177,7 @@ describe('MoleculeUI', () => {
         );
         expect(document.getElementById('viewer-column-A-alignedto-rep-opacity-custom-id-tooltip-chain')).toHaveAttribute(
             'title',
-            'Adjust opacity for the cartoon representation in AlignedTo.'
+            'Opacity for the cartoon representation in AlignedTo, from 10% to 100%. Type a percentage or use the arrows to step by 5%.'
         );
         expect(screen.getByLabelText('Delete cartoon representation')).toHaveAttribute(
             'title',
@@ -357,7 +357,7 @@ describe('MoleculeUI', () => {
 
         const slider = document.getElementById('viewer-column-A-aligned-rep-opacity-custom-id-3') as HTMLInputElement | null;
         expect(slider).toBeInTheDocument();
-        fireEvent.change(slider!, { target: { value: '0.35' } });
+        fireEvent.change(slider!, { target: { value: '35' } });
 
         expect(build).toHaveBeenCalled();
         expect(to).toHaveBeenCalledWith(repRef);
