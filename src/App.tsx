@@ -1100,8 +1100,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [showUniprotAccessionInChainLabelsA, setShowUniprotAccessionInChainLabelsA] = useState(true);
     const [showUniprotAccessionInChainLabelsB, setShowUniprotAccessionInChainLabelsB] = useState(true);
     const [selectionDisplayByMode, setSelectionDisplayByMode] = useState<SelectionDisplayByMode>({
-        AlignedTo: { mode: 'hybrid', dimUnselected: false, dimStrength: 0.45 },
-        Aligned: { mode: 'hybrid', dimUnselected: false, dimStrength: 0.45 },
+        AlignedTo: { mode: 'hybrid', dimUnselected: false, dimStrength: 0.05 },
+        Aligned: { mode: 'hybrid', dimUnselected: false, dimStrength: 0.05 },
     });
 
     const setSelectionDisplayModeFor = useCallback((modeKey: ColorThemeMode, mode: HighlightDisplayMode) => {
