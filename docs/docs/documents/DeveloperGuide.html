@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DeveloperGuide | ribocode1 - v0.28.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.28.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DeveloperGuide | ribocode1 - v0.29.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.29.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -511,6 +511,24 @@ selection changes instead of individual toggle handlers clearing shared focus.
 Both session save paths store active slot indices and chain IDs in
 <code>inspectByViewer.*.*.residueSelections</code>. Loading validates those identities;
 older <code>residue</code> and <code>residueChainId</code> fields are supported as a fallback.</p>
+<h3 id="inspection-colours" class="tsd-anchor-link">Inspection colours<a href="#inspection-colours" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p><code>src/utils/inspectionColors.ts</code> registers a Ribocode inspection colour provider
+in each plugin. It delegates carbon atoms to the dataset's active chain or
+residue theme and other atoms to Mol*'s element-symbol theme. Bond half-colours
+are resolved through their corresponding atom locations so custom chain
+providers work for both spheres and sticks.</p>
+<p>The provider resolves the owning dataset through Mol*'s substructure-parent
+helper, not from the inspection subset's chain ordering. This keeps default
+chain palettes consistent with the parent structure and separates dataset
+themes within a viewer. The App effect registers selected custom/default residue
+themes and updates the structure-focus behaviour's target and surroundings
+colour parameters. Non-covalent interaction colours are left untouched.
+A revision parameter forces recolouring when a theme's contents change without
+changing its registered name.</p>
+<p>No separate inspection-colour setting is saved. The existing dataset themes
+and selected theme type determine colours, and the focus colour configuration
+is reapplied after dataset/session loading. Keep the provider name and parameters
+serializable for native Mol* state snapshots.</p>
 <p>The desired interaction is for each chain/residue selection and dataset to
 have independent inspection state, with multiple active selections retained
 when another is toggled off. A same-structure union can represent those active
@@ -1074,6 +1092,9 @@ personal email addresses to source-file metadata.</p>
 <ul>
 <li><a href="#independent-selection-highlights"><span>Independent selection highlights</span></a></li></ul></li>
 <li><a href="#inspection-and-mol-focus"><span>Inspection and <wbr/>Mol* <wbr/>Focus</span></a></li>
+<li>
+<ul>
+<li><a href="#inspection-colours"><span>Inspection colours</span></a></li></ul></li>
 <li><a href="#documentation"><span>Documentation</span></a></li>
 <li>
 <ul>
@@ -1132,7 +1153,7 @@ personal email addresses to source-file metadata.</p>
 <ul>
 <li><a href="#working-from-a-fork"><span>Working from a fork</span></a></li></ul></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.28.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.29.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>
