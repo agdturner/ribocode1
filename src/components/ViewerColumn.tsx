@@ -37,6 +37,13 @@ const getClippingRadiusSliderTooltip = (): string =>
 const getClippingResetTooltip = (label: 'Min Near' | 'Clip Radius'): string =>
 	`Reset ${label} to its default value.`;
 
+export interface AddedRepresentationTheme {
+	activeThemeKind: 'chain' | 'residue-type';
+	colorThemeName: string;
+	chainThemeName: string;
+	residueThemeName: string;
+}
+
 // Props for the ViewerColumn component
 export interface LoadDataRowPropsInput {
 	viewer: any;
@@ -57,6 +64,7 @@ export interface LoadDataRowPropsInput {
 	isMoleculeColoursLoaded: boolean;
 	colorMode?: 'chain' | 'residue-type';
 	onColorModeChange?: (mode: 'chain' | 'residue-type') => void;
+	resolveAddedRepresentationTheme?: () => AddedRepresentationTheme;
 	residueTypeColorsById?: Map<string, string>;
 	residueTypeCounts?: Array<{ type: string; count: number }>;
 	onResidueTypeColorChange?: (residueType: string, color: string) => void;
@@ -251,6 +259,7 @@ export function getLoadDataRowProps({
 	isMoleculeColoursLoaded,
 	colorMode,
 	onColorModeChange,
+	resolveAddedRepresentationTheme,
 	residueTypeColorsById,
 	residueTypeCounts,
 	onResidueTypeColorChange,
@@ -500,12 +509,14 @@ export function getLoadDataRowProps({
 		onRemoveResidueTheme,
 		removeResidueThemeDisabled,
 		onAddRepresentationClick: async () => {
-			const selectedChainTheme = selectedChainThemeName ?? selectedColorThemeName ?? 'default';
-			const selectedResidueTheme = selectedResidueThemeName ?? 'default';
-			const activeThemeKind: 'chain' | 'residue-type' = colorMode === 'residue-type' ? 'residue-type' : 'chain';
-			const colorThemeName = activeThemeKind === 'residue-type'
+			const resolvedTheme = resolveAddedRepresentationTheme?.();
+			const selectedChainTheme = resolvedTheme?.chainThemeName ?? selectedChainThemeName ?? selectedColorThemeName ?? 'default';
+			const selectedResidueTheme = resolvedTheme?.residueThemeName ?? selectedResidueThemeName ?? 'default';
+			const activeThemeKind: 'chain' | 'residue-type' = resolvedTheme?.activeThemeKind
+				?? (colorMode === 'residue-type' ? 'residue-type' : 'chain');
+			const colorThemeName = resolvedTheme?.colorThemeName ?? (activeThemeKind === 'residue-type'
 				? selectedResidueTheme
-				: selectedChainTheme;
+				: selectedChainTheme);
 			const colorTheme = {
 				name: colorThemeName,
 				params: {

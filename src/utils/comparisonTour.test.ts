@@ -5,7 +5,7 @@ import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { ValueCell } from 'molstar/lib/mol-util/value-cell';
 import { vi } from 'vitest';
 import { buildFlyAxis } from './comparisonFlyPath';
-import { applyComparisonTour, restoreComparisonTour, selectedTourStops, syncRenderBounds, tourOrbitSnapshot, type PreparedTour } from './comparisonTour';
+import { applyComparisonTour, buildTourTimeline, restoreComparisonTour, restoreTourStopPlans, selectedTourStops, syncRenderBounds, tourSeconds, type PreparedTour } from './comparisonTour';
 
 const close = (v: Vec3, expected: number[]) => expect(Array.from(v)).toEqual(expected.map(x => expect.closeTo(x, 5)));
 
@@ -21,20 +21,43 @@ describe('selection-based residue tours', () => {
         expect(() => selectedTourStops([], [])).toThrow('Select corresponding');
     });
 
-    it('performs two orthogonal full orbits continuously and returns to the focus view', () => {
-        const snapshot = { ...Camera.createDefaultSnapshot(), target: Vec3.zero(),
-            position: Vec3.create(0, 0, 10), up: Vec3.create(0, 1, 0) };
-        const horizontal = tourOrbitSnapshot(snapshot, 'both', 0.25);
-        const vertical = tourOrbitSnapshot(snapshot, 'both', 0.75);
-        expect(horizontal.position[0]).toBeCloseTo(0);
-        expect(horizontal.position[2]).toBeCloseTo(-10);
-        expect(vertical.position[2]).toBeCloseTo(-10);
-        expect(vertical.up[1]).toBeCloseTo(-1);
-        for (const phase of [0, 0.5, 1]) {
-            const result = tourOrbitSnapshot(snapshot, 'both', phase);
-            expect(Vec3.distance(result.position, snapshot.position)).toBeLessThan(1e-5);
-            expect(Vec3.distance(result.up, snapshot.up)).toBeLessThan(1e-5);
-        }
+    it('builds a timeline from each stop’s ticked motions and duration', () => {
+        const tour = { stops: [{}, {}] } as unknown as PreparedTour;
+        const plans = [{ motions: ['fly' as const, 'horizontal' as const, 'vertical' as const], seconds: 48 }, { motions: [], seconds: 96 }];
+        const timeline = buildTourTimeline(tour, plans);
+        expect(timeline.seconds).toBe(60);
+        expect(tourSeconds(plans)).toBe(60);
+        expect(timeline.motions).toEqual([['horizontal', 'vertical', 'fly'], []]);
+        expect(timeline.segments.map(segment => segment.kind)).toEqual([
+            'realign', 'zoom-in', 'horizontal', 'vertical', 'move', 'fly', 'zoom-out',
+            'realign', 'zoom-in', 'pause', 'zoom-out', 'restore',
+        ]);
+        // Thirteen units in the first stop's 48 seconds; the empty stop is an 8 second pause.
+        expect(timeline.segments[2].end - timeline.segments[2].start).toBeCloseTo(48 * 3 / 13);
+        expect(timeline.segments[6].end).toBeCloseTo(48);
+        expect(timeline.segments[10].end).toBeCloseTo(56);
+        expect(timeline.segments[11]).toMatchObject({ start: 56, end: 60, stop: -1 });
+    });
+
+    it('restores saved stop plans, replacing invalid motions and durations with defaults', () => {
+        expect(restoreTourStopPlans(undefined)).toEqual([]);
+        expect(restoreTourStopPlans([
+            { motions: ['fly', 'spin', 'horizontal'], seconds: 24 },
+            { motions: [], seconds: 12 },
+            null,
+        ])).toEqual([
+            { motions: ['horizontal', 'fly'], seconds: 24 },
+            { motions: [], seconds: 48 },
+            { motions: ['horizontal', 'vertical', 'fly'], seconds: 48 },
+        ]);
+    });
+
+    it('skips or replaces flights at stops with no clear long axis', () => {
+        const tour = { stops: [{ flyFallback: 'compact' }, { flyFallback: 'compact' }] } as unknown as PreparedTour;
+        const timeline = buildTourTimeline(tour, [{ motions: ['vertical', 'fly'], seconds: 24 }, { motions: ['fly'], seconds: 24 }]);
+        expect(timeline.motions).toEqual([['vertical'], ['horizontal', 'vertical']]);
+        expect(timeline.notes).toEqual(['compact, so fly along axis is skipped', 'compact, so this stop orbits instead']);
+        expect(timeline.seconds).toBe(52);
     });
 
     it('moves render culling bounds with the transformed representation', () => {
@@ -111,8 +134,9 @@ describe('selection-based residue tours', () => {
         const stop = { label: ['CU', 'CU'], transforms: [Mat4.identity(), Mat4.identity()], focus: [view, view],
             tracks: [track(0), track(100)], flyStart: [flyStart(0), flyStart(100)], report: '' };
         const tour = { full: [view, view], original: [view, view], manualReset: [true, true], representations: [], stops: [stop] } as unknown as PreparedTour;
-        // Seven timeline units: realign, zoom in, three units of flight, zoom out, restore.
-        const at = (unit: number) => applyComparisonTour(viewers, tour, 'fly', unit / 7);
+        // One second per unit: realign, zoom in, three units of flight, zoom out, then a four second restore.
+        const timeline = buildTourTimeline(tour, [{ motions: ['fly'], seconds: 6 }]);
+        const at = (unit: number) => applyComparisonTour(viewers, tour, timeline, unit / 10);
         const last = (i: number) => states[i].at(-1)!;
         expect(at(2)).toEqual(['CU ALA 1', 'Tracking: CU ALA 1']);
         expect(last(1).target[0]).toBeCloseTo(100.76);
@@ -130,14 +154,24 @@ describe('selection-based residue tours', () => {
         close(last(0).target, [0, 0, 0]);
     });
 
-    it('orbits stops with no clear long axis in fly mode', () => {
+    it('orbits each ticked direction in turn and pauses at stops without motions', () => {
+        const states: Camera.Snapshot[] = [];
         const viewers = [0, 1].map(() => ({ canvas3d: {
-            props: { camera: { manualReset: true } }, setProps: vi.fn(), requestDraw: vi.fn(), update: vi.fn(), camera: { setState: vi.fn() },
+            props: { camera: { manualReset: true } }, setProps: vi.fn(), requestDraw: vi.fn(), update: vi.fn(),
+            camera: { setState: (state: Camera.Snapshot) => states.push(state) },
         } })) as unknown as [PluginUIContext, PluginUIContext];
         const view = { ...Camera.createDefaultSnapshot(), target: Vec3.zero(), position: Vec3.create(0, 0, 50), up: Vec3.create(0, 1, 0) };
+        const stop = { label: ['CU', 'CU'], transforms: [Mat4.identity(), Mat4.identity()], focus: [view, view], report: '' };
         const tour = { full: [view, view], original: [view, view], manualReset: [true, true], representations: [],
-            stops: [{ label: ['CU', 'CU'], transforms: [Mat4.identity(), Mat4.identity()], focus: [view, view], flyFallback: 'compact' }],
-        } as unknown as PreparedTour;
-        expect(applyComparisonTour(viewers, tour, 'fly', 3 / 7)[1]).toBe('Orbiting: CU');
+            stops: [stop, { ...stop, label: ['CP', 'CP'] }] } as unknown as PreparedTour;
+        // Stop 1: realign 0–1, zoom in 1–2, horizontal 2–5, vertical 5–8, zoom out 8–9; stop 2 pauses 9–17; restore 17–21.
+        const timeline = buildTourTimeline(tour, [{ motions: ['horizontal', 'vertical'], seconds: 9 }, { motions: [], seconds: 48 }]);
+        const at = (second: number) => applyComparisonTour(viewers, tour, timeline, second / timeline.seconds);
+        expect(at(3.5)).toEqual(['CU', 'Orbiting horizontally: CU']);
+        expect(states.at(-1)!.position[2]).toBeCloseTo(-50);
+        expect(at(6.5)).toEqual(['CU', 'Orbiting vertically: CU']);
+        expect(states.at(-1)!.up[1]).toBeCloseTo(-1);
+        expect(at(13)).toEqual(['CP', 'Paused: CP']);
+        expect(at(20)).toEqual(['Full extent', 'Restoring alignment']);
     });
 });

@@ -35,13 +35,26 @@ test('CU and CP residue tour previews and exports local alignments and restores 
     await page.click(`#${prefix}-representation-controls-toggle-btn`);
     await page.selectOption(`#${prefix}-color-mode-select`, 'residue-type');
   }
-  await page.getByRole('button', { name: 'Comparison movie (experimental)' }).click();
+  const motions = ['Orbit horizontal', 'Orbit vertical', 'Fly along axis'];
+  // Sets each stop's motions and duration; stops with no motions pause briefly.
+  const plan = async (stops: { motions: string[]; seconds?: string }[]) => {
+    for (const [index, stop] of stops.entries()) {
+      for (const motion of motions) await page.getByLabel(`Stop ${index + 1}: ${motion}`).setChecked(stop.motions.includes(motion));
+      if (stop.seconds) await page.getByLabel(`Stop ${index + 1} duration (seconds)`).selectOption(stop.seconds);
+    }
+  };
+  await page.getByRole('button', { name: 'Movie', exact: true }).click();
   await expect(page.getByLabel('Movie stops').locator('li')).toHaveCount(2);
   await expect(page.getByLabel('Movie stops').locator('li').nth(0)).toContainText('CU');
   await expect(page.getByLabel('Movie stops').locator('li').nth(1)).toContainText('CP');
-  await expect(page.getByLabel('Tour orbit direction')).toHaveValue('both');
-  await expect(page.getByLabel('Tour duration (seconds)')).toHaveValue('48');
-  await page.getByLabel('Tour duration (seconds)').selectOption('24');
+  for (const stop of [1, 2]) {
+    for (const motion of motions) await expect(page.getByLabel(`Stop ${stop}: ${motion}`)).toBeChecked();
+    await expect(page.getByLabel(`Stop ${stop} duration (seconds)`)).toHaveValue('48');
+  }
+  await expect(page.getByText(/Total duration: 100 seconds/)).toBeVisible();
+  // Orbit both directions at CU, then pause at CP.
+  await plan([{ motions: motions.slice(0, 2), seconds: '24' }, { motions: [] }]);
+  await expect(page.getByText(/Total duration: 36 seconds/)).toBeVisible();
   await page.waitForTimeout(10000);
   const state = () => page.evaluate(() => ({
     cameras: (window as any).__ribocodeTestApi.getCameraSnapshots(),
@@ -63,10 +76,8 @@ test('CU and CP residue tour previews and exports local alignments and restores 
   await expect(page.getByText('Residue tour preview complete.')).toBeVisible({ timeout: 90000 });
   expect(await state()).toEqual(before);
 
-  // Preview follows wall-clock time, so use the long duration to sample flight frames with software WebGL.
-  await page.getByLabel('Tour style').selectOption('fly');
-  await page.getByLabel('Tour duration (seconds)').selectOption('96');
-  await expect(page.getByLabel('Tour orbit direction')).toBeDisabled();
+  // Preview follows wall-clock time, so use the normal duration to sample flight frames with software WebGL.
+  await plan([{ motions: ['Fly along axis'], seconds: '48' }, { motions: ['Fly along axis'], seconds: '48' }]);
   await page.evaluate(() => {
     const seen: string[] = [];
     const separations: number[] = [];
@@ -88,7 +99,7 @@ test('CU and CP residue tour previews and exports local alignments and restores 
   expect(await page.evaluate(() => (window as any).__ribocodeTestApi.getAlignedRenderBoundsError())).toBeLessThan(0.01);
   await expect(page.getByText('Residue tour preview complete.')).toBeVisible({ timeout: 240000 });
   const statuses = await page.evaluate(() => (window as any).__tourStatuses as string[]);
-  await expect(page.getByRole('list', { name: 'Residue tour alignment reports' })).not.toContainText('fly mode orbits');
+  await expect(page.getByRole('list', { name: 'Residue tour alignment reports' })).not.toContainText('no clear long axis');
   // Software WebGL renders only a few preview frames per stop, so check the labels of whichever tracking frames were sampled.
   const tracking = statuses.filter(text => text.includes('Tracking:'));
   expect(tracking.length, JSON.stringify(statuses)).toBeGreaterThan(0);
@@ -98,10 +109,8 @@ test('CU and CP residue tour previews and exports local alignments and restores 
   expect(Math.max(...separations)).toBeLessThan(0.01);
   for (const text of tracking) expect(text).toMatch(/^Tour: (CU|CP) [A-Z0-9]{1,3} \S+ \/ Tracking: \1 [A-Z0-9]{1,3} \S+( \(return\))?$/);
   expect(await state()).toEqual(before);
-  await page.getByLabel('Tour style').selectOption('orbit');
-  await page.getByLabel('Tour duration (seconds)').selectOption('24');
 
-  await page.getByLabel('Tour duration (seconds)').selectOption('96');
+  await plan([{ motions, seconds: '96' }, { motions, seconds: '96' }]);
   await page.getByRole('button', { name: 'Preview residue tour' }).click();
   await expect.poll(async () => (await state()).representations, { timeout: 120000 }).not.toEqual(before.representations);
   // Software WebGL blocks the page for seconds per preview frame, so dispatch the click directly
@@ -110,7 +119,9 @@ test('CU and CP residue tour previews and exports local alignments and restores 
   await expect(page.getByText('Preview stopped.')).toBeVisible({ timeout: 120000 });
   expect(await state()).toEqual(before);
   if (process.env.PW_TOUR_PREVIEW_ONLY === '1') return;
-  await page.getByLabel('Tour duration (seconds)').selectOption('24');
+  // Pause at each stop to keep the software-rendered export short: 8 + 8 + 4 seconds.
+  await plan([{ motions: [] }, { motions: [] }]);
+  await expect(page.getByText(/Total duration: 20 seconds/)).toBeVisible();
   console.log('Preview and cancellation restored both viewers; starting MP4 export.');
 
   const download = Promise.race([
@@ -127,7 +138,9 @@ test('CU and CP residue tour previews and exports local alignments and restores 
   const bytes = await fs.readFile((await movie.path())!);
   expect(bytes.length).toBeGreaterThan(10000);
   expect(bytes.subarray(4, 8).toString()).toBe('ftyp');
-  const video = await page.evaluate(async base64 => {
+  // Decode in a blank tab so the software-rendered app page cannot starve video loading.
+  const decoder = await page.context().newPage();
+  const video = await decoder.evaluate(async base64 => {
     const data = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([data], { type: 'video/mp4' }));
     try {
@@ -154,7 +167,7 @@ test('CU and CP residue tour previews and exports local alignments and restores 
         context.drawImage(video, 0, 0);
         return context.getImageData(0, 32, canvas.width, canvas.height - 32).data;
       }
-      const frames = [await sample(0), await sample(6), await sample(16)];
+      const frames = [await sample(0), await sample(5), await sample(13)];
       const difference = (a: Uint8ClampedArray, b: Uint8ClampedArray, start: number, end: number) => {
         let total = 0;
         for (let y = 0; y < 360; y++) for (let x = start; x < end; x++) {
@@ -168,7 +181,8 @@ test('CU and CP residue tour previews and exports local alignments and restores 
         cpLeft: difference(frames[1], frames[2], 0, 360), cpRight: difference(frames[1], frames[2], 360, 720) };
     } finally { URL.revokeObjectURL(url); }
   }, bytes.toString('base64'));
-  expect(video.duration).toBeCloseTo(24, 1);
+  await decoder.close();
+  expect(video.duration).toBeCloseTo(20, 1);
   expect([video.width, video.height]).toEqual([720, 392]);
   expect(Math.min(video.cuLeft, video.cuRight, video.cpLeft, video.cpRight)).toBeGreaterThan(10000);
   expect(await state()).toEqual(before);

@@ -30,6 +30,9 @@ export const idSuffix = 'general-controls';
  * @property {string} selectedChainIdAligned - ID of the selected chain in the aligned molecule.
  * @property {boolean} realignmentExists - Whether a realignment already exists for the selected chains.
  * @property {function} handleRealignToChains - Function to trigger realignment based on selected chains.
+ * @property {boolean} movieOpen - Whether the residue tour movie panel is open.
+ * @property {boolean} movieRunning - Whether a movie preview or export is running.
+ * @property {function} onToggleMovie - Function to open or close the residue tour movie panel.
  */
 interface GeneralControlsProps {
   viewerA: any;
@@ -54,6 +57,9 @@ interface GeneralControlsProps {
   subunitRealignmentExists: boolean;
   canRealignToSubunits: boolean;
   handleRealignToSubunits: () => void;
+  movieOpen?: boolean;
+  movieRunning?: boolean;
+  onToggleMovie?: () => void;
   idPrefix?: string;
 }
 
@@ -96,6 +102,13 @@ const getResidueAlignTitle = (canRealignToResidues: boolean, residueRealignmentE
   return 'Align the Aligned dataset to the AlignedTo dataset using selected residues.';
 };
 
+const getMovieTitle = (canRealignToResidues: boolean, movieOpen: boolean, movieRunning: boolean): string => {
+  if (movieRunning) return 'Disabled while a movie is previewing or exporting.';
+  if (movieOpen) return 'Close the residue tour movie controls.';
+  if (!canRealignToResidues) return 'Disabled until residues are selected in both viewers.';
+  return 'Open the residue tour movie controls to preview or export a movie visiting the selected residues.';
+};
+
 /**
  * GeneralControls component that provides synchronization and realignment controls.
  * @param {GeneralControlsProps} props - The props for the GeneralControls component.
@@ -124,6 +137,9 @@ const GeneralControls: React.FC<GeneralControlsProps> = ({
   subunitRealignmentExists,
   canRealignToSubunits,
   handleRealignToSubunits,
+  movieOpen = false,
+  movieRunning = false,
+  onToggleMovie,
   idPrefix = 'generalcontrols',
 }) => (
   <div className="General-Controls" id={idPrefix ? `${idPrefix}-${idSuffix}` : idSuffix}>
@@ -178,6 +194,16 @@ const GeneralControls: React.FC<GeneralControlsProps> = ({
           : `Align Residues: ${residueRealignSummary}`
         : 'Align Residues'}
     </button>
+    {onToggleMovie && <button
+      className="btn btn-primary"
+      disabled={movieRunning || (!movieOpen && !canRealignToResidues)}
+      onClick={onToggleMovie}
+      id={`${idPrefix}-movie-btn`}
+      aria-expanded={movieOpen}
+      title={getMovieTitle(canRealignToResidues, movieOpen, movieRunning)}
+    >
+      Movie
+    </button>}
   </div>
 );
 
