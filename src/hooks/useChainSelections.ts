@@ -3,14 +3,15 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT.
  * @author Copilot, Andy Turner
- * @version 1.1.0
- * @lastModified 2026-11-26
+ * @version 1.1.1
+ * @lastModified 2026-12-08
  */
 import { useCallback, useMemo, useState } from 'react';
 
 export interface ChainSelection {
   chainId: string;
   residueIds: string[] | null;
+  inspectOn?: boolean;
 }
 
 const emptySlot = (): ChainSelection => ({ chainId: '', residueIds: [] });
@@ -36,6 +37,20 @@ export function useChainSelections() {
       next[index] = { ...current[index], residueIds };
       return next;
     });
+  }, []);
+
+  const setInspection = useCallback((indices: number[], on: boolean) => {
+    setSlots(current => current.map((slot, index) =>
+      indices.includes(index) && Boolean(slot.inspectOn) !== on
+        ? { ...slot, inspectOn: on }
+        : slot));
+  }, []);
+
+  const restoreInspection = useCallback((entries: { index: number; chainId: string }[]) => {
+    setSlots(current => current.map((slot, index) => ({
+      ...slot,
+      inspectOn: Boolean(slot.chainId) && entries.some(entry => entry.index === index && entry.chainId === slot.chainId),
+    })));
   }, []);
 
   const move = useCallback((index: number, direction: -1 | 1) => {
@@ -88,5 +103,5 @@ export function useChainSelections() {
   const additionalResidues = useMemo(() => new Map(slots.slice(3).flatMap(slot =>
     slot.residueIds === null ? [] : [[slot.chainId, slot.residueIds] as const])), [slots]);
 
-  return { slots, setChain, setResidues, move, fixedSetters, setAdditionalChains, additionalChains, additionalResidues, setAdditionalResidues };
+  return { slots, setChain, setResidues, setInspection, restoreInspection, move, fixedSetters, setAdditionalChains, additionalChains, additionalResidues, setAdditionalResidues };
 }

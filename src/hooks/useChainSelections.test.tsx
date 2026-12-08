@@ -3,14 +3,66 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT.
  * @author Copilot, Andy Turner
- * @version 1.1.0
- * @lastModified 2026-11-26
+ * @version 1.1.1
+ * @lastModified 2026-12-08
  */
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useChainSelections } from './useChainSelections';
 
 describe('useChainSelections', () => {
+  it('keeps inspection independent for every slot, including repeated chains and datasets', () => {
+    const { result } = renderHook(() => [useChainSelections(), useChainSelections()] as const);
+    act(() => {
+      result.current[0].setChain(0, 'A');
+      result.current[0].setChain(1, 'A');
+      result.current[0].setAdditionalChains(['D', 'E']);
+      result.current[1].setChain(0, 'A');
+      result.current[0].setInspection([0, 1, 3, 4], true);
+      result.current[0].setInspection([1, 3], false);
+    });
+    expect(result.current[0].slots.map(slot => Boolean(slot.inspectOn))).toEqual([true, false, false, false, true]);
+    expect(result.current[1].slots.some(slot => slot.inspectOn)).toBe(false);
+  });
+
+  it('keeps inspection with a moved selection and clears it on replacement or removal', () => {
+    const { result } = renderHook(() => useChainSelections());
+    act(() => {
+      ['A', 'B', 'C'].forEach((chain, index) => result.current.setChain(index, chain));
+      result.current.setAdditionalChains(['D']);
+      result.current.setInspection([0, 3], true);
+      result.current.setResidues(0, ['194:A']);
+      result.current.move(0, 1);
+      result.current.move(3, -1);
+    });
+    expect(result.current.slots.filter(slot => slot.inspectOn).map(slot => slot.chainId)).toEqual(['A', 'D']);
+    act(() => {
+      result.current.setChain(1, 'X');
+      result.current.setChain(2, '');
+    });
+    expect(result.current.slots.some(slot => slot.inspectOn)).toBe(false);
+    act(() => {
+      result.current.setInspection([3], true);
+      result.current.setAdditionalChains([]);
+      result.current.setAdditionalChains(['C']);
+    });
+    expect(result.current.slots[3].inspectOn).toBeUndefined();
+  });
+
+  it('restores inspection only for matching slot and chain identities, replacing previous state', () => {
+    const { result } = renderHook(() => useChainSelections());
+    act(() => {
+      result.current.setChain(0, 'A');
+      result.current.setChain(1, 'A');
+      result.current.setAdditionalChains(['D']);
+      result.current.setInspection([0], true);
+      result.current.restoreInspection([{ index: 1, chainId: 'A' }, { index: 3, chainId: 'D' }, { index: 2, chainId: 'X' }]);
+    });
+    expect(result.current.slots.map(slot => Boolean(slot.inspectOn))).toEqual([false, true, false, true]);
+    act(() => result.current.restoreInspection([]));
+    expect(result.current.slots.some(slot => slot.inspectOn)).toBe(false);
+  });
+
   it('keeps each chain and its residue IDs in one ordered selection', () => {
     const { result } = renderHook(() => useChainSelections());
     act(() => {

@@ -124,6 +124,9 @@ The UI layout is as follows:
         - For subunit selection, zoom, highlight and inspection via:
           - `Select`
           - `Zoom` `Highlight` `Inspect`
+            - Each selection's `Inspect` control is independent: several selections can be on together, and turning one off keeps the others inspected.
+            - Inspection details combine active selections from AlignedTo in the left viewer and Aligned in the right viewer. Mol* cannot show native inspection for both structures simultaneously in one viewer.
+            - The Inspect button above the selections turns all selections with selected residues on, or turns them all off when all are on. Inspection state follows reordered selections and is restored when loading a saved session.
       - `Chain Controls`
         - Hidden by default.
         - `Zoom` `Highlight` `Inspect`
