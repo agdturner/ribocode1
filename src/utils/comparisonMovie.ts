@@ -83,6 +83,7 @@ export async function renderComparisonMovie(
     const encoder = await factory.createH264MP4Encoder();
     const passProps = passes.map(pass => ({ multiSample: pass.props.multiSample, illumination: pass.props.illumination }));
     const runningLoops = viewers.map(viewer => viewer.animationLoop.isAnimating);
+    let needsFinalization = false;
     try {
         viewers.forEach(viewer => viewer.animationLoop.stop());
         passes.forEach(pass => pass.setProps({
@@ -94,6 +95,7 @@ export async function renderComparisonMovie(
         encoder.frameRate = fps;
         encoder.quantizationParameter = 20;
         encoder.initialize();
+        needsFinalization = true;
         await Promise.all(passes.map(pass => pass.updateBackground()));
         for (let frame = 0; frame < frameCount; frame++) {
             if (signal.aborted) throw new DOMException('Movie cancelled.', 'AbortError');
@@ -114,6 +116,7 @@ export async function renderComparisonMovie(
         }
         if (signal.aborted) throw new DOMException('Movie cancelled.', 'AbortError');
         encoder.finalize();
+        needsFinalization = false;
         const bytes = new Uint8Array(encoder.FS.readFile(encoder.outputFilename));
         return new Blob([bytes], { type: 'video/mp4' });
     } finally {
@@ -121,6 +124,10 @@ export async function renderComparisonMovie(
         viewers.forEach((viewer, i) => {
             if (runningLoops[i]) viewer.animationLoop.start();
         });
-        encoder.delete();
+        try {
+            if (needsFinalization) encoder.finalize();
+        } finally {
+            encoder.delete();
+        }
     }
 }

@@ -1,12 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { Camera } from 'molstar/lib/mol-canvas3d/camera';
 import { useState, type ComponentProps } from 'react';
 import ComparisonTour from './ComparisonTour';
-import { prepareComparisonTour, type TourStopPlan } from '../utils/comparisonTour';
+import { nextFrame, renderComparisonMovie } from '../utils/comparisonMovie';
+import { download } from 'molstar/lib/mol-util/download';
+import { applyComparisonTour, prepareComparisonTour, restoreComparisonTour, type PreparedTour, type TourStopPlan } from '../utils/comparisonTour';
 
-vi.mock('../utils/comparisonMovie', () => ({ MOVIE_FPS: 12, nextFrame: () => Promise.resolve(0), renderComparisonMovie: vi.fn() }));
+vi.mock('../utils/comparisonMovie', () => ({ MOVIE_FPS: 12, nextFrame: vi.fn(() => Promise.resolve(0)), renderComparisonMovie: vi.fn() }));
 vi.mock('../utils/comparisonTour', async importOriginal => ({
     ...await importOriginal<typeof import('../utils/comparisonTour')>(),
     prepareComparisonTour: vi.fn(),
@@ -29,6 +31,81 @@ function Tour(props: Omit<ComponentProps<typeof ComparisonTour>, 'plans' | 'onPl
 }
 
 describe('residue tour controls', () => {
+    function renderRunnableTour(onRunningChange = vi.fn()) {
+        const prepared = {
+            stops: [{ label: ['CU', 'CU'], report: 'fit' }],
+        } as unknown as PreparedTour;
+        vi.mocked(prepareComparisonTour).mockReturnValue(prepared);
+        vi.mocked(applyComparisonTour).mockReturnValue(['CU', 'Realigning: CU']);
+        render(<Tour viewerA={viewer()} viewerB={viewer()} refs={[[ 'a', 'b' ], [ 'c', 'd' ]]} datasetNames={['6XU6', '6XU8']}
+            reference={[{ chainId: 'CU', residueIds: ['194'] }]}
+            moving={[{ chainId: 'CU', residueIds: ['193'] }]}
+            onRunningChange={onRunningChange} />);
+        return { prepared, onRunningChange };
+    }
+
+    it('pauses on the displayed frame, resumes without counting paused time, and stops while paused', async () => {
+        const frames: Array<(time: number) => void> = [];
+        const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+        vi.mocked(nextFrame).mockReset()
+            .mockResolvedValueOnce(0).mockResolvedValueOnce(0)
+            .mockImplementation(() => new Promise(resolve => frames.push(resolve)));
+        vi.mocked(applyComparisonTour).mockClear();
+        vi.mocked(restoreComparisonTour).mockClear();
+        const { prepared, onRunningChange } = renderRunnableTour();
+
+        expect(screen.getByRole('heading', { name: 'Tour selected' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Preview residue tour' }));
+        await waitFor(() => expect(frames).toHaveLength(1));
+        now.mockReturnValue(11000);
+        await act(async () => { frames.shift()!(11000); });
+        expect(vi.mocked(applyComparisonTour).mock.lastCall?.[3]).toBeCloseTo(10 / 52);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
+        expect(onRunningChange).toHaveBeenCalledTimes(1);
+        now.mockReturnValue(111000);
+        await act(async () => { frames.shift()!(111000); });
+        expect(applyComparisonTour).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        await waitFor(() => expect(frames).toHaveLength(1));
+        now.mockReturnValue(112000);
+        await act(async () => { frames.shift()!(112000); });
+        expect(vi.mocked(applyComparisonTour).mock.lastCall?.[3]).toBeCloseTo(11 / 52);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        await act(async () => { frames.shift()!(112000); });
+        fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+        expect(await screen.findByText('Preview stopped.')).toBeInTheDocument();
+        expect(restoreComparisonTour).toHaveBeenCalledWith(expect.anything(), prepared);
+        expect(onRunningChange.mock.calls).toEqual([[true], [false]]);
+        now.mockRestore();
+        vi.mocked(nextFrame).mockReset().mockResolvedValue(0);
+    });
+
+    it('cancels export without downloading and restores the tour', async () => {
+        let finishExport: ((blob: Blob) => void) | undefined;
+        let signal: AbortSignal | undefined;
+        vi.mocked(renderComparisonMovie).mockImplementation((_viewers, _seconds, abortSignal) => {
+            signal = abortSignal;
+            return new Promise(resolve => { finishExport = resolve; });
+        });
+        vi.mocked(restoreComparisonTour).mockClear();
+        vi.mocked(download).mockClear();
+        const { prepared, onRunningChange } = renderRunnableTour();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Export residue tour MP4' }));
+        await waitFor(() => expect(finishExport).toBeDefined());
+        expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }));
+        expect(signal?.aborted).toBe(true);
+        await act(async () => { finishExport!(new Blob()); });
+        expect(await screen.findByText('Export cancelled.')).toBeInTheDocument();
+        expect(download).not.toHaveBeenCalled();
+        expect(restoreComparisonTour).toHaveBeenCalledWith(expect.anything(), prepared);
+        expect(onRunningChange.mock.calls).toEqual([[true], [false]]);
+    });
+
     it('uses the selected slots directly and reports fitting errors', async () => {
         const onRunningChange = vi.fn();
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -44,7 +121,7 @@ describe('residue tour controls', () => {
         expect(screen.getByText('Total duration: 52 seconds, including 4 seconds to restore the initial view.')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Preview residue tour' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('incompatible residues');
-        expect(vi.mocked(prepareComparisonTour).mock.calls[0][2]).toEqual([{
+        expect(vi.mocked(prepareComparisonTour).mock.lastCall?.[2]).toEqual([{
             reference: { chainId: 'CU', residueIds: ['194', '196'] },
             moving: { chainId: 'CU', residueIds: ['193', '195'] },
         }]);

@@ -1,6 +1,8 @@
 import { Camera } from 'molstar/lib/mol-canvas3d/camera';
 import { Vec3 } from 'molstar/lib/mol-math/linear-algebra';
-import { movieHeader, orbitSnapshot } from './comparisonMovie';
+import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
+import { vi } from 'vitest';
+import { movieHeader, orbitSnapshot, renderComparisonMovie } from './comparisonMovie';
 
 describe('comparison movie orbit', () => {
     const snapshot = {
@@ -19,6 +21,50 @@ describe('comparison movie orbit', () => {
         expect(Array.from(snapshot.position)).toEqual([1, 2, 13]);
         expect(Array.from(horizontal.target)).toEqual([1, 2, 3]);
         expect(Vec3.distance(vertical.position, vertical.target)).toBeCloseTo(10);
+    });
+
+    describe('comparison movie export', () => {
+        it.each([false, true])('finalizes and deletes the encoder after rendering (cancelled: %s)', async cancelled => {
+            const abort = new AbortController();
+            const encoder = {
+                initialize: vi.fn(), finalize: vi.fn(), delete: vi.fn(), addFrameRgba: vi.fn(),
+                FS: { readFile: vi.fn(() => new Uint8Array([0, 1, 2])) }, outputFilename: 'movie.mp4',
+            };
+            const pass = {
+                props: { multiSample: { mode: 'on' }, illumination: { enabled: true } },
+                setProps: vi.fn(), updateBackground: vi.fn().mockResolvedValue(undefined),
+                getImageData: vi.fn().mockResolvedValue({}),
+            };
+            const loop = { isAnimating: true, stop: vi.fn(), start: vi.fn() };
+            const viewers = [0, 1].map(() => ({ helpers: { viewportScreenshot: { imagePass: pass } }, animationLoop: loop })) as unknown as [PluginUIContext, PluginUIContext];
+            const context = {
+                fillRect: vi.fn(), putImageData: vi.fn(), fillText: vi.fn(),
+                getImageData: vi.fn(() => ({ data: new Uint8ClampedArray(4) })),
+            };
+            vi.stubGlobal('HME', { createH264MP4Encoder: () => Promise.resolve(encoder) });
+            vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+            vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+                queueMicrotask(() => callback(0));
+                return 1;
+            });
+            try {
+                const result = renderComparisonMovie(viewers, 1 / 12, abort.signal, () => {
+                    if (cancelled) abort.abort();
+                }, ['', ''], () => ['', '']);
+                if (cancelled) await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+                else await expect(result).resolves.toMatchObject({ type: 'video/mp4', size: 3 });
+                expect(encoder.addFrameRgba).toHaveBeenCalledTimes(1);
+                expect(encoder.finalize).toHaveBeenCalledTimes(1);
+                expect(encoder.delete).toHaveBeenCalledTimes(1);
+                expect(encoder.finalize.mock.invocationCallOrder[0]).toBeLessThan(encoder.delete.mock.invocationCallOrder[0]);
+                expect(pass.setProps).toHaveBeenLastCalledWith(pass.props);
+                expect(loop.start).toHaveBeenCalledTimes(2);
+                expect(encoder.FS.readFile).toHaveBeenCalledTimes(cancelled ? 0 : 1);
+            } finally {
+                vi.restoreAllMocks();
+                vi.unstubAllGlobals();
+            }
+        });
     });
 
     it('returns to the original view after one full rotation', () => {

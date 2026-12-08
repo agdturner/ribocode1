@@ -115,9 +115,27 @@ test('CU and CP residue tour previews and exports local alignments and restores 
   await expect.poll(async () => (await state()).representations, { timeout: 120000 }).not.toEqual(before.representations);
   // Software WebGL blocks the page for seconds per preview frame, so dispatch the click directly
   // rather than waiting through Playwright's multi-round-trip actionability checks.
+  await page.getByRole('button', { name: 'Pause', exact: true }).dispatchEvent('click');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 120000 });
+  const paused = await state();
+  await page.waitForTimeout(3000);
+  expect(await state()).toEqual(paused);
+  await page.getByRole('button', { name: 'Play', exact: true }).dispatchEvent('click');
+  await expect.poll(state, { timeout: 120000 }).not.toEqual(paused);
+  await page.getByRole('button', { name: 'Pause', exact: true }).dispatchEvent('click');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 120000 });
   await page.getByRole('button', { name: 'Stop', exact: true }).dispatchEvent('click');
   await expect(page.getByText('Preview stopped.')).toBeVisible({ timeout: 120000 });
   expect(await state()).toEqual(before);
+  let downloaded = false;
+  page.on('download', () => { downloaded = true; });
+  await page.getByRole('button', { name: 'Export residue tour MP4' }).click();
+  await expect(page.getByRole('button', { name: 'Cancel export' })).toBeVisible({ timeout: 120000 });
+  await expect(page.getByText(/Rendering frame [1-9]/).first()).toBeVisible({ timeout: 180000 });
+  await page.getByRole('button', { name: 'Cancel export' }).dispatchEvent('click');
+  await expect(page.getByText('Export cancelled.')).toBeVisible({ timeout: 120000 });
+  expect(await state()).toEqual(before);
+  expect(downloaded).toBe(false);
   if (process.env.PW_TOUR_PREVIEW_ONLY === '1') return;
   // Pause at each stop to keep the software-rendered export short: 8 + 8 + 4 seconds.
   await plan([{ motions: [] }, { motions: [] }]);
