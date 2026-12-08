@@ -125,6 +125,8 @@ The UI layout is as follows:
           - `Select`
           - `Zoom` `Highlight` `Inspect`
             - Each selection's `Inspect` control is independent: several selections can be on together, and turning one off keeps the others inspected.
+            - Each selection's `Highlight` control is also independent. Turning one off leaves the others highlighted in both viewers. Chain and residue Highlight buttons for the same selection stay in sync; highlights follow reordered selections and are saved with sessions.
+            - The Highlight button above the selections turns all selections with selected residues on, or turns all active selection highlights off when all are on.
             - Inspection details combine active selections from AlignedTo in the left viewer and Aligned in the right viewer. Mol* cannot show native inspection for both structures simultaneously in one viewer.
             - The Inspect button above the selections turns all selections with selected residues on, or turns them all off when all are on. Inspection state follows reordered selections and is restored when loading a saved session.
       - `Chain Controls`

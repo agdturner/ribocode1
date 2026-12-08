@@ -6,7 +6,7 @@
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT. See LICENSE file for more info.
  *
  * @author Copilot, Andy Turner, Louise Grimble
- * @version 1.8.3
+ * @version 1.8.4
  * @lastModified 2026-12-08
  * @see https://github.com/ribocode-slola/ribocode1
  */
@@ -68,7 +68,7 @@ import { getResidueInfo, residueSelectionId } from './utils/residue';
 import type { AdditionalResidueControls } from './components/LoadMolecule';
 import type { LoadedMolecule, ViewerKey, MoleculeMode } from './types/ribocode';
 import { A, B } from './constants/ribocode';
-import { makeFogSetters, makeClippingSetters, makeZoomHandler, makeChainHighlightToggleHandler, makeResidueHighlightToggleHandler, makeSubunitHighlightToggleHandler, makeChainInspectToggleHandler, makeSubunitInspectToggleHandler } from './utils/viewerHelpers';
+import { makeFogSetters, makeClippingSetters, makeZoomHandler, makeChainHighlightToggleHandler, makeSubunitHighlightToggleHandler, makeChainInspectToggleHandler, makeSubunitInspectToggleHandler } from './utils/viewerHelpers';
 import { selectedAtomTypes } from './constants/ribocode';
 import { parseRpNameTableBySpecies } from './utils/rpNameTable';
 import { fetchUniProtGeneNamesBatched, parseChainToMoleculeNameFromCifText, parseChainToUniProtFromCifText, UniProtGeneNameCache } from './utils/uniprot';
@@ -194,11 +194,13 @@ interface SessionUiState {
         alignedTo?: {
             chain?: boolean;
             residue?: boolean;
+            residueSelections?: Array<{ index: number; chainId: string }>;
             subunit?: boolean;
         };
         aligned?: {
             chain?: boolean;
             residue?: boolean;
+            residueSelections?: Array<{ index: number; chainId: string }>;
             subunit?: boolean;
         };
     };
@@ -1082,6 +1084,12 @@ function serializeInspection(slots: { chainId: string; inspectOn?: boolean }[]) 
     return residueSelections.length > 0
         ? { residueChainId: residueSelections[0].chainId, residueSelections }
         : {};
+}
+
+function serializeHighlights(slots: { chainId: string; highlightOn?: boolean }[]) {
+    const residueSelections = slots.flatMap((slot, index) =>
+        slot.highlightOn && slot.chainId ? [{ index, chainId: slot.chainId }] : []);
+    return residueSelections.length ? { residueSelections } : {};
 }
 
 const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
@@ -3996,7 +4004,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [chainInspectOnAAligned, setChainInspectOnAAligned] = useState(false);
     const [chainInspectOnBAlignedTo, setChainInspectOnBAlignedTo] = useState(false);
     const [chainInspectOnBAligned, setChainInspectOnBAligned] = useState(false);
-    const [residueHighlightOnAlignedTo, setResidueHighlightOnAlignedTo] = useState(false);
+    const residueHighlightOnAlignedTo = alignedToSelections.slots.some(slot => slot.highlightOn);
     type NativeResidueHighlight = {
         dataset: ColorThemeMode;
         viewer: 'A' | 'B';
@@ -4008,7 +4016,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [nativeResidueHighlights, setNativeResidueHighlights] = useState<Map<string, NativeResidueHighlight>>(() => new Map());
     const sharedResidueMarkers = useRef(new WeakMap<PluginUIContext, Map<ColorThemeMode, StructureElement.Loci>>());
     const nativeHighlightKey = (dataset: ColorThemeMode, chainId: string) => `${dataset}:${chainId}`;
-    const [residueHighlightOnAligned, setResidueHighlightOnAligned] = useState(false);
+    const residueHighlightOnAligned = alignedSelections.slots.some(slot => slot.highlightOn);
     const residueInspectOnAAlignedTo = alignedToSelections.slots.some(slot => slot.inspectOn);
     const residueInspectOnAAligned = alignedSelections.slots.some(slot => slot.inspectOn);
     const residueInspectOnBAlignedTo = alignedToSelections.slots.some(slot => slot.inspectOn);
@@ -5247,24 +5255,15 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         onAfterZoom: () => syncClippingFromMolstarAfterZoom(B, syncEnabled),
     });
 
-    const residueHighlightAAlignedTo = makeResidueHighlightToggleHandler({
-        pluginRef: viewerA.ref,
-        structureRef: structureRefAAlignedTo,
-        chainId: selectedChainIdAlignedTo,
-        residueIds: selectedResidueIdsAlignedTo,
-        residueInsCodes: selectedResidueInsCodesAlignedTo,
-        isHighlighted: residueHighlightOnAlignedTo,
-        setIsHighlighted: setResidueHighlightOnAlignedTo,
-        sync: syncEnabled,
-        syncPluginRef: viewerB.ref,
-        syncStructureRef: structureRefBAlignedTo,
-        syncChainId: selectedChainIdAlignedTo,
-        syncResidueIds: selectedResidueIdsAlignedTo,
-        syncResidueInsCodes: selectedResidueInsCodesAlignedTo,
-    });
+    const makeSelectionHighlight = (dataset: ColorThemeMode, index: number) => {
+        const selections = dataset === 'AlignedTo' ? alignedToSelections : alignedSelections;
+        return { handleButtonClick: () => selections.setHighlight(index, !selections.slots[index]?.highlightOn) };
+    };
+    const residueHighlightAAlignedTo = makeSelectionHighlight('AlignedTo', 0);
     const makeNativeResidueControls = (
         dataset: ColorThemeMode,
         chainId: string,
+        index: number,
         selectedIds: string[],
         setSelectedIds: (ids: string[]) => void,
         residueLabels: typeof residueInfoAlignedTo.residueLabels,
@@ -5272,7 +5271,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     ) => {
         const key = nativeHighlightKey(dataset, chainId);
         const native = nativeResidueHighlights.get(key);
-        const sharedOn = dataset === 'AlignedTo' ? residueHighlightOnAlignedTo : residueHighlightOnAligned;
+        const sharedOn = Boolean((dataset === 'AlignedTo' ? alignedToSelections : alignedSelections).slots[index]?.highlightOn);
         const sourceRef = dataset === 'AlignedTo'
             ? (native?.viewer === 'A' ? structureRefAAlignedTo : structureRefBAlignedTo)
             : (native?.viewer === 'A' ? structureRefAAligned : structureRefBAligned);
@@ -5336,186 +5335,32 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         };
         return { on: sharedOn || !!highlight, select, toggle };
     };
-    const residueHighlightAAligned = makeResidueHighlightToggleHandler({
-        pluginRef: viewerA.ref,
-        structureRef: structureRefAAligned,
-        chainId: selectedChainIdAligned,
-        residueIds: selectedResidueIdsAligned,
-        residueInsCodes: selectedResidueInsCodesAligned,
-        isHighlighted: residueHighlightOnAligned,
-        setIsHighlighted: setResidueHighlightOnAligned,
-        sync: syncEnabled,
-        syncPluginRef: viewerB.ref,
-        syncStructureRef: structureRefBAligned,
-        syncChainId: selectedChainIdAligned,
-        syncResidueIds: selectedResidueIdsAligned,
-        syncResidueInsCodes: selectedResidueInsCodesAligned,
-    });
-    const residueHighlightBAlignedTo = makeResidueHighlightToggleHandler({
-        pluginRef: viewerB.ref,
-        structureRef: structureRefBAlignedTo,
-        chainId: selectedChainIdAlignedTo,
-        residueIds: selectedResidueIdsAlignedTo,
-        residueInsCodes: selectedResidueInsCodesAlignedTo,
-        isHighlighted: residueHighlightOnAlignedTo,
-        setIsHighlighted: setResidueHighlightOnAlignedTo,
-        sync: syncEnabled,
-        syncPluginRef: viewerA.ref,
-        syncStructureRef: structureRefAAlignedTo,
-        syncChainId: selectedChainIdAlignedTo,
-        syncResidueIds: selectedResidueIdsAlignedTo,
-        syncResidueInsCodes: selectedResidueInsCodesAlignedTo,
-    });
-    const residueHighlightBAligned = makeResidueHighlightToggleHandler({
-        pluginRef: viewerB.ref,
-        structureRef: structureRefBAligned,
-        chainId: selectedChainIdAligned,
-        residueIds: selectedResidueIdsAligned,
-        residueInsCodes: selectedResidueInsCodesAligned,
-        isHighlighted: residueHighlightOnAligned,
-        setIsHighlighted: setResidueHighlightOnAligned,
-        sync: syncEnabled,
-        syncPluginRef: viewerA.ref,
-        syncStructureRef: structureRefAAligned,
-        syncChainId: selectedChainIdAligned,
-        syncResidueIds: selectedResidueIdsAligned,
-        syncResidueInsCodes: selectedResidueInsCodesAligned,
-    });
-    const residueHighlightAAlignedTo2 = makeResidueHighlightToggleHandler({
-        pluginRef: viewerA.ref,
-        structureRef: structureRefAAlignedTo,
-        chainId: selectedChainIdAlignedTo2,
-        residueIds: selectedResidueIdsAlignedTo2,
-        residueInsCodes: selectedResidueInsCodesAlignedTo2,
-        isHighlighted: residueHighlightOnAlignedTo,
-        setIsHighlighted: setResidueHighlightOnAlignedTo,
-        sync: syncEnabled,
-        syncPluginRef: viewerB.ref,
-        syncStructureRef: structureRefBAlignedTo,
-        syncChainId: selectedChainIdAlignedTo2,
-        syncResidueIds: selectedResidueIdsAlignedTo2,
-        syncResidueInsCodes: selectedResidueInsCodesAlignedTo2,
-    });
-    const residueHighlightAAligned2 = makeResidueHighlightToggleHandler({
-        pluginRef: viewerA.ref,
-        structureRef: structureRefAAligned,
-        chainId: selectedChainIdAligned2,
-        residueIds: selectedResidueIdsAligned2,
-        residueInsCodes: selectedResidueInsCodesAligned2,
-        isHighlighted: residueHighlightOnAligned,
-        setIsHighlighted: setResidueHighlightOnAligned,
-        sync: syncEnabled,
-        syncPluginRef: viewerB.ref,
-        syncStructureRef: structureRefBAligned,
-        syncChainId: selectedChainIdAligned2,
-        syncResidueIds: selectedResidueIdsAligned2,
-        syncResidueInsCodes: selectedResidueInsCodesAligned2,
-    });
-    const residueHighlightBAlignedTo2 = makeResidueHighlightToggleHandler({
-        pluginRef: viewerB.ref,
-        structureRef: structureRefBAlignedTo,
-        chainId: selectedChainIdAlignedTo2,
-        residueIds: selectedResidueIdsAlignedTo2,
-        residueInsCodes: selectedResidueInsCodesAlignedTo2,
-        isHighlighted: residueHighlightOnAlignedTo,
-        setIsHighlighted: setResidueHighlightOnAlignedTo,
-        sync: syncEnabled,
-        syncPluginRef: viewerA.ref,
-        syncStructureRef: structureRefAAlignedTo,
-        syncChainId: selectedChainIdAlignedTo2,
-        syncResidueIds: selectedResidueIdsAlignedTo2,
-        syncResidueInsCodes: selectedResidueInsCodesAlignedTo2,
-    });
-    const residueHighlightBAligned2 = makeResidueHighlightToggleHandler({
-        pluginRef: viewerB.ref,
-        structureRef: structureRefBAligned,
-        chainId: selectedChainIdAligned2,
-        residueIds: selectedResidueIdsAligned2,
-        residueInsCodes: selectedResidueInsCodesAligned2,
-        isHighlighted: residueHighlightOnAligned,
-        setIsHighlighted: setResidueHighlightOnAligned,
-        sync: syncEnabled,
-        syncPluginRef: viewerA.ref,
-        syncStructureRef: structureRefAAligned,
-        syncChainId: selectedChainIdAligned2,
-        syncResidueIds: selectedResidueIdsAligned2,
-        syncResidueInsCodes: selectedResidueInsCodesAligned2,
-    });
-    const residueHighlightAAlignedTo3 = makeResidueHighlightToggleHandler({
-        pluginRef: viewerA.ref,
-        structureRef: structureRefAAlignedTo,
-        chainId: selectedChainIdAlignedTo3,
-        residueIds: selectedResidueIdsAlignedTo3,
-        residueInsCodes: selectedResidueInsCodesAlignedTo3,
-        isHighlighted: residueHighlightOnAlignedTo,
-        setIsHighlighted: setResidueHighlightOnAlignedTo,
-        sync: syncEnabled,
-        syncPluginRef: viewerB.ref,
-        syncStructureRef: structureRefBAlignedTo,
-        syncChainId: selectedChainIdAlignedTo3,
-        syncResidueIds: selectedResidueIdsAlignedTo3,
-        syncResidueInsCodes: selectedResidueInsCodesAlignedTo3,
-    });
+    const residueHighlightAAligned = makeSelectionHighlight('Aligned', 0);
+    const residueHighlightBAlignedTo = makeSelectionHighlight('AlignedTo', 0);
+    const residueHighlightBAligned = makeSelectionHighlight('Aligned', 0);
+    const residueHighlightAAlignedTo2 = makeSelectionHighlight('AlignedTo', 1);
+    const residueHighlightAAligned2 = makeSelectionHighlight('Aligned', 1);
+    const residueHighlightBAlignedTo2 = makeSelectionHighlight('AlignedTo', 1);
+    const residueHighlightBAligned2 = makeSelectionHighlight('Aligned', 1);
+    const residueHighlightAAlignedTo3 = makeSelectionHighlight('AlignedTo', 2);
     const [select1ResiduesA, select2ResiduesA, select3ResiduesA] = [
-        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo, selectedResidueIdsAlignedTo, setSelectedResidueIdsAlignedTo, residueInfoAlignedTo.residueLabels, residueHighlightAAlignedTo.handleButtonClick),
-        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo2, selectedResidueIdsAlignedTo2, setSelectedResidueIdsAlignedTo2, residueInfoAlignedTo2.residueLabels, residueHighlightAAlignedTo2.handleButtonClick),
-        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo3, selectedResidueIdsAlignedTo3, setSelectedResidueIdsAlignedTo3, residueInfoAlignedTo3.residueLabels, residueHighlightAAlignedTo3.handleButtonClick),
+        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo, 0, selectedResidueIdsAlignedTo, setSelectedResidueIdsAlignedTo, residueInfoAlignedTo.residueLabels, residueHighlightAAlignedTo.handleButtonClick),
+        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo2, 1, selectedResidueIdsAlignedTo2, setSelectedResidueIdsAlignedTo2, residueInfoAlignedTo2.residueLabels, residueHighlightAAlignedTo2.handleButtonClick),
+        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo3, 2, selectedResidueIdsAlignedTo3, setSelectedResidueIdsAlignedTo3, residueInfoAlignedTo3.residueLabels, residueHighlightAAlignedTo3.handleButtonClick),
     ];
-    const residueHighlightAAligned3 = makeResidueHighlightToggleHandler({
-        pluginRef: viewerA.ref,
-        structureRef: structureRefAAligned,
-        chainId: selectedChainIdAligned3,
-        residueIds: selectedResidueIdsAligned3,
-        residueInsCodes: selectedResidueInsCodesAligned3,
-        isHighlighted: residueHighlightOnAligned,
-        setIsHighlighted: setResidueHighlightOnAligned,
-        sync: syncEnabled,
-        syncPluginRef: viewerB.ref,
-        syncStructureRef: structureRefBAligned,
-        syncChainId: selectedChainIdAligned3,
-        syncResidueIds: selectedResidueIdsAligned3,
-        syncResidueInsCodes: selectedResidueInsCodesAligned3,
-    });
-    const residueHighlightBAlignedTo3 = makeResidueHighlightToggleHandler({
-        pluginRef: viewerB.ref,
-        structureRef: structureRefBAlignedTo,
-        chainId: selectedChainIdAlignedTo3,
-        residueIds: selectedResidueIdsAlignedTo3,
-        residueInsCodes: selectedResidueInsCodesAlignedTo3,
-        isHighlighted: residueHighlightOnAlignedTo,
-        setIsHighlighted: setResidueHighlightOnAlignedTo,
-        sync: syncEnabled,
-        syncPluginRef: viewerA.ref,
-        syncStructureRef: structureRefAAlignedTo,
-        syncChainId: selectedChainIdAlignedTo3,
-        syncResidueIds: selectedResidueIdsAlignedTo3,
-        syncResidueInsCodes: selectedResidueInsCodesAlignedTo3,
-    });
+    const residueHighlightAAligned3 = makeSelectionHighlight('Aligned', 2);
+    const residueHighlightBAlignedTo3 = makeSelectionHighlight('AlignedTo', 2);
     const [select1ResiduesB, select2ResiduesB, select3ResiduesB] = [
-        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo, selectedResidueIdsAlignedTo, setSelectedResidueIdsAlignedTo, residueInfoAlignedTo.residueLabels, residueHighlightBAlignedTo.handleButtonClick),
-        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo2, selectedResidueIdsAlignedTo2, setSelectedResidueIdsAlignedTo2, residueInfoAlignedTo2.residueLabels, residueHighlightBAlignedTo2.handleButtonClick),
-        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo3, selectedResidueIdsAlignedTo3, setSelectedResidueIdsAlignedTo3, residueInfoAlignedTo3.residueLabels, residueHighlightBAlignedTo3.handleButtonClick),
+        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo, 0, selectedResidueIdsAlignedTo, setSelectedResidueIdsAlignedTo, residueInfoAlignedTo.residueLabels, residueHighlightBAlignedTo.handleButtonClick),
+        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo2, 1, selectedResidueIdsAlignedTo2, setSelectedResidueIdsAlignedTo2, residueInfoAlignedTo2.residueLabels, residueHighlightBAlignedTo2.handleButtonClick),
+        makeNativeResidueControls('AlignedTo', selectedChainIdAlignedTo3, 2, selectedResidueIdsAlignedTo3, setSelectedResidueIdsAlignedTo3, residueInfoAlignedTo3.residueLabels, residueHighlightBAlignedTo3.handleButtonClick),
     ];
-    const residueHighlightBAligned3 = makeResidueHighlightToggleHandler({
-        pluginRef: viewerB.ref,
-        structureRef: structureRefBAligned,
-        chainId: selectedChainIdAligned3,
-        residueIds: selectedResidueIdsAligned3,
-        residueInsCodes: selectedResidueInsCodesAligned3,
-        isHighlighted: residueHighlightOnAligned,
-        setIsHighlighted: setResidueHighlightOnAligned,
-        sync: syncEnabled,
-        syncPluginRef: viewerA.ref,
-        syncStructureRef: structureRefAAligned,
-        syncChainId: selectedChainIdAligned3,
-        syncResidueIds: selectedResidueIdsAligned3,
-        syncResidueInsCodes: selectedResidueInsCodesAligned3,
-    });
+    const residueHighlightBAligned3 = makeSelectionHighlight('Aligned', 2);
 
     const makeAlignedResidueControls = (toggles: Array<() => void>) => [
-        makeNativeResidueControls('Aligned', selectedChainIdAligned, selectedResidueIdsAligned, setSelectedResidueIdsAligned, residueInfoAligned.residueLabels, toggles[0]),
-        makeNativeResidueControls('Aligned', selectedChainIdAligned2, selectedResidueIdsAligned2, setSelectedResidueIdsAligned2, residueInfoAligned2.residueLabels, toggles[1]),
-        makeNativeResidueControls('Aligned', selectedChainIdAligned3, selectedResidueIdsAligned3, setSelectedResidueIdsAligned3, residueInfoAligned3.residueLabels, toggles[2]),
+        makeNativeResidueControls('Aligned', selectedChainIdAligned, 0, selectedResidueIdsAligned, setSelectedResidueIdsAligned, residueInfoAligned.residueLabels, toggles[0]),
+        makeNativeResidueControls('Aligned', selectedChainIdAligned2, 1, selectedResidueIdsAligned2, setSelectedResidueIdsAligned2, residueInfoAligned2.residueLabels, toggles[1]),
+        makeNativeResidueControls('Aligned', selectedChainIdAligned3, 2, selectedResidueIdsAligned3, setSelectedResidueIdsAligned3, residueInfoAligned3.residueLabels, toggles[2]),
     ];
     const [alignedResiduesA, alignedResiduesA2, alignedResiduesA3] = makeAlignedResidueControls([
         residueHighlightAAligned.handleButtonClick, residueHighlightAAligned2.handleButtonClick, residueHighlightAAligned3.handleButtonClick,
@@ -5565,20 +5410,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         const visible = alignedTo
             ? (viewer === 'A' ? viewerA.isMoleculeAlignedToVisible : viewerB.isMoleculeAlignedToVisible)
             : (viewer === 'A' ? viewerA.isMoleculeAlignedVisible : viewerB.isMoleculeAlignedVisible);
-        const isHighlighted = alignedTo ? residueHighlightOnAlignedTo : residueHighlightOnAligned;
-        const setIsHighlighted = alignedTo ? setResidueHighlightOnAlignedTo : setResidueHighlightOnAligned;
         return chains.map((chainId, index) => {
             const info = infos[index] ?? { residueLabels: new Map(), residueToAtomIds: {} };
             const ids = extraSelection(selections, chainId, infos[index]);
             const insCodes = Object.fromEntries(ids.map(id => [id, info.residueLabels.get(id)?.insCode]));
             const shared = [...info.residueLabels.keys()].filter(id => otherInfos[index]?.residueLabels.has(id));
-            const highlight = makeResidueHighlightToggleHandler({
-                pluginRef, structureRef, chainId, residueIds: ids, residueInsCodes: insCodes,
-                isHighlighted, setIsHighlighted, sync: syncEnabled, syncPluginRef: otherPluginRef,
-                syncStructureRef: otherStructureRef, syncChainId: chainId, syncResidueIds: ids,
-                syncResidueInsCodes: insCodes,
-            });
-            const native = makeNativeResidueControls(dataset, chainId, ids,
+            const highlight = makeSelectionHighlight(dataset, index + 3);
+            const native = makeNativeResidueControls(dataset, chainId, index + 3, ids,
                 next => updateExtraResidues(setSelections, chainId, next), info.residueLabels, highlight.handleButtonClick);
             const zoom = makeZoomHandler({
                 pluginRef, structureRef, property: 'residue-test', chainId, residueId: ids[0] ?? '',
@@ -5601,37 +5439,35 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         });
     };
 
-    const makeCombinedToggleHandler = (
-        primary: { handleButtonClick: () => void },
-        secondary: { handleButtonClick: () => void },
-        hasSecondarySelection: boolean,
-    ) => ({
-        handleButtonClick: () => {
-            primary.handleButtonClick();
-            if (hasSecondarySelection) secondary.handleButtonClick();
-        },
-    });
-
-    const combinedSelectionHighlightAAlignedTo = makeCombinedToggleHandler(
-        residueHighlightAAlignedTo,
-        residueHighlightAAlignedTo2,
-        selectedResidueIdsAlignedTo2.length > 0,
-    );
-    const combinedSelectionHighlightAAligned = makeCombinedToggleHandler(
-        residueHighlightAAligned,
-        residueHighlightAAligned2,
-        selectedResidueIdsAligned2.length > 0,
-    );
-    const combinedSelectionHighlightBAlignedTo = makeCombinedToggleHandler(
-        residueHighlightBAlignedTo,
-        residueHighlightBAlignedTo2,
-        selectedResidueIdsAlignedTo2.length > 0,
-    );
-    const combinedSelectionHighlightBAligned = makeCombinedToggleHandler(
-        residueHighlightBAligned,
-        residueHighlightBAligned2,
-        selectedResidueIdsAligned2.length > 0,
-    );
+    const makeCombinedHighlight = (dataset: ColorThemeMode, viewer: 'A' | 'B') => {
+        const controls = dataset === 'AlignedTo'
+            ? (viewer === 'A' ? [select1ResiduesA, select2ResiduesA, select3ResiduesA] : [select1ResiduesB, select2ResiduesB, select3ResiduesB])
+            : (viewer === 'A' ? [alignedResiduesA, alignedResiduesA2, alignedResiduesA3] : [alignedResiduesB, alignedResiduesB2, alignedResiduesB3]);
+        const extra = makeAdditionalResidueControls(dataset, viewer);
+        const selections = dataset === 'AlignedTo' ? alignedToSelections : alignedSelections;
+        const infos = dataset === 'AlignedTo'
+            ? [residueInfoAlignedTo, residueInfoAlignedTo2, residueInfoAlignedTo3, ...extraResidueInfoAlignedTo]
+            : [residueInfoAligned, residueInfoAligned2, residueInfoAligned3, ...extraResidueInfoAligned];
+        const all = [
+            ...controls.map(control => ({ on: control.on, toggle: control.toggle })),
+            ...extra.map(control => ({ on: control.highlightOn, toggle: control.onHighlight })),
+        ];
+        const eligible = selections.slots.flatMap((slot, index) =>
+            slot.chainId && (slot.residueIds ?? [...(infos[index]?.residueLabels.keys() ?? [])]).length > 0 ? [index] : []);
+        const on = eligible.length > 0 && eligible.every(index => all[index].on);
+        return {
+            on, hasSelection: eligible.length > 0 || all.some(control => control.on),
+            handleButtonClick: () => {
+                all.forEach((control, index) => {
+                    if (on ? control.on : eligible.includes(index) && !control.on) control.toggle();
+                });
+            },
+        };
+    };
+    const combinedSelectionHighlightAAlignedTo = makeCombinedHighlight('AlignedTo', 'A');
+    const combinedSelectionHighlightAAligned = makeCombinedHighlight('Aligned', 'A');
+    const combinedSelectionHighlightBAlignedTo = makeCombinedHighlight('AlignedTo', 'B');
+    const combinedSelectionHighlightBAligned = makeCombinedHighlight('Aligned', 'B');
 
     const makeCombinedInspect = (dataset: ColorThemeMode) => {
         const selections = dataset === 'AlignedTo' ? alignedToSelections : alignedSelections;
@@ -5852,7 +5688,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 residueInsCodes: selectedResidueInsCodesAlignedTo,
                 subunitChainIds: selectedSubunitChainIdsAlignedTo,
                 chainOn: chainHighlightOnAlignedTo,
-                residueOn: residueHighlightOnAlignedTo,
+                residueOn: Boolean(alignedToSelections.slots[0].highlightOn),
                 subunitOn: subunitHighlightOnAlignedTo,
                 displaySettings: selectionDisplayByMode.AlignedTo,
             },
@@ -5865,7 +5701,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 residueInsCodes: selectedResidueInsCodesAlignedTo2,
                 subunitChainIds: selectedSubunitChainIdsAlignedTo,
                 chainOn: false,
-                residueOn: residueHighlightOnAlignedTo,
+                residueOn: Boolean(alignedToSelections.slots[1].highlightOn),
                 subunitOn: false,
                 displaySettings: selectionDisplayByMode.AlignedTo,
             },
@@ -5878,7 +5714,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 residueInsCodes: selectedResidueInsCodesAligned,
                 subunitChainIds: selectedSubunitChainIdsAligned,
                 chainOn: chainHighlightOnAligned,
-                residueOn: residueHighlightOnAligned,
+                residueOn: Boolean(alignedSelections.slots[0].highlightOn),
                 subunitOn: subunitHighlightOnAligned,
                 displaySettings: selectionDisplayByMode.Aligned,
             },
@@ -5891,7 +5727,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 residueInsCodes: selectedResidueInsCodesAligned2,
                 subunitChainIds: selectedSubunitChainIdsAligned,
                 chainOn: false,
-                residueOn: residueHighlightOnAligned,
+                residueOn: Boolean(alignedSelections.slots[1].highlightOn),
                 subunitOn: false,
                 displaySettings: selectionDisplayByMode.Aligned,
             },
@@ -5904,7 +5740,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 residueInsCodes: selectedResidueInsCodesAlignedTo3,
                 subunitChainIds: selectedSubunitChainIdsAlignedTo,
                 chainOn: false,
-                residueOn: residueHighlightOnAlignedTo,
+                residueOn: Boolean(alignedToSelections.slots[2].highlightOn),
                 subunitOn: false,
                 displaySettings: selectionDisplayByMode.AlignedTo,
             },
@@ -5917,21 +5753,21 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 residueInsCodes: selectedResidueInsCodesAligned3,
                 subunitChainIds: selectedSubunitChainIdsAligned,
                 chainOn: false,
-                residueOn: residueHighlightOnAligned,
+                residueOn: Boolean(alignedSelections.slots[2].highlightOn),
                 subunitOn: false,
                 displaySettings: selectionDisplayByMode.Aligned,
             },
         ];
-        for (const [modeKey, chains, infos, selections, subunitChainIds, structureRef, residueOn] of [
-            ['AlignedTo', selectedChainIdsAlignedToExtra, extraResidueInfoAlignedTo, extraResiduesAlignedTo, selectedSubunitChainIdsAlignedTo, structureRefAAlignedTo, residueHighlightOnAlignedTo],
-            ['Aligned', selectedChainIdsAlignedExtra, extraResidueInfoAligned, extraResiduesAligned, selectedSubunitChainIdsAligned, structureRefAAligned, residueHighlightOnAligned],
+        for (const [modeKey, chains, infos, selections, subunitChainIds, structureRef] of [
+            ['AlignedTo', selectedChainIdsAlignedToExtra, extraResidueInfoAlignedTo, extraResiduesAlignedTo, selectedSubunitChainIdsAlignedTo, structureRefAAlignedTo],
+            ['Aligned', selectedChainIdsAlignedExtra, extraResidueInfoAligned, extraResiduesAligned, selectedSubunitChainIdsAligned, structureRefAAligned],
         ] as const) {
             chains.forEach((chainId, index) => {
                 const ids = extraSelection(selections, chainId, infos[index]);
                 datasetConfigs.push({
                     structureRef, modeKey, colorMode: colorModeByMode[modeKey], chainId, residueIds: ids,
                     residueInsCodes: Object.fromEntries(ids.map(id => [id, infos[index]?.residueLabels.get(id)?.insCode])),
-                    subunitChainIds, chainOn: false, residueOn, subunitOn: false,
+                    subunitChainIds, chainOn: false, residueOn: Boolean((modeKey === 'AlignedTo' ? alignedToSelections : alignedSelections).slots[index + 3]?.highlightOn), subunitOn: false,
                     displaySettings: selectionDisplayByMode[modeKey],
                 });
             });
@@ -5952,6 +5788,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     }, [
         viewerA.isMoleculeAlignedLoaded,
         nativeResidueHighlights,
+        alignedToSelections.slots,
+        alignedSelections.slots,
         chainHighlightOnAlignedTo,
         chainHighlightOnAligned,
         residueHighlightOnAlignedTo,
@@ -7606,11 +7444,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 alignedTo: {
                     chain: chainHighlightOnAlignedTo,
                     residue: residueHighlightOnAlignedTo,
+                    ...serializeHighlights(alignedToSelections.slots),
                     subunit: subunitHighlightOnAlignedTo,
                 },
                 aligned: {
                     chain: chainHighlightOnAligned,
                     residue: residueHighlightOnAligned,
+                    ...serializeHighlights(alignedSelections.slots),
                     subunit: subunitHighlightOnAligned,
                 },
             },
@@ -7819,11 +7659,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     alignedTo: {
                         chain: chainHighlightOnAlignedTo,
                         residue: residueHighlightOnAlignedTo,
+                    ...serializeHighlights(alignedToSelections.slots),
                         subunit: subunitHighlightOnAlignedTo,
                     },
                     aligned: {
                         chain: chainHighlightOnAligned,
                         residue: residueHighlightOnAligned,
+                    ...serializeHighlights(alignedSelections.slots),
                         subunit: subunitHighlightOnAligned,
                     },
                 },
@@ -8223,9 +8065,6 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 if (typeof uiState.highlights.alignedTo.chain === 'boolean') {
                     setChainHighlightOnAlignedTo(uiState.highlights.alignedTo.chain);
                 }
-                if (typeof uiState.highlights.alignedTo.residue === 'boolean') {
-                    setResidueHighlightOnAlignedTo(uiState.highlights.alignedTo.residue);
-                }
                 if (typeof uiState.highlights.alignedTo.subunit === 'boolean') {
                     setSubunitHighlightOnAlignedTo(uiState.highlights.alignedTo.subunit);
                 }
@@ -8234,12 +8073,24 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 if (typeof uiState.highlights.aligned.chain === 'boolean') {
                     setChainHighlightOnAligned(uiState.highlights.aligned.chain);
                 }
-                if (typeof uiState.highlights.aligned.residue === 'boolean') {
-                    setResidueHighlightOnAligned(uiState.highlights.aligned.residue);
-                }
                 if (typeof uiState.highlights.aligned.subunit === 'boolean') {
                     setSubunitHighlightOnAligned(uiState.highlights.aligned.subunit);
                 }
+            }
+            for (const [selections, highlights, saved] of [
+                [alignedToSelections, uiState?.highlights?.alignedTo, uiState?.selections?.alignedTo],
+                [alignedSelections, uiState?.highlights?.aligned, uiState?.selections?.aligned],
+            ] as const) {
+                const chains = [saved?.chainId, saved?.chainId2, saved?.chainId3, ...(saved?.chainIdsExtra ?? [])];
+                const entries = highlights?.residueSelections;
+                if (entries !== undefined && (!Array.isArray(entries) || entries.some(entry =>
+                    !entry || !Number.isInteger(entry.index) || typeof entry.chainId !== 'string'
+                    || !entry.chainId || chains[entry.index] !== entry.chainId))) {
+                    throw new Error('Invalid per-selection highlight state in session.');
+                }
+                selections.restoreHighlights(entries ?? (highlights?.residue
+                    ? chains.flatMap((chainId, index) => chainId ? [{ index, chainId }] : [])
+                    : []));
             }
             for (const [selections, primary, other, saved] of [
                 [alignedToSelections, uiState?.inspectByViewer?.viewerA?.alignedTo,
@@ -8511,8 +8362,6 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         setChainInspectOnAAligned,
         setChainInspectOnBAlignedTo,
         setChainInspectOnBAligned,
-        setResidueHighlightOnAlignedTo,
-        setResidueHighlightOnAligned,
         setSubunitHighlightOnAlignedTo,
         setSubunitHighlightOnAligned,
         setSubunitInspectOnAAlignedTo,
@@ -8906,21 +8755,21 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     chainZoomLabel3: selectedChainIdAlignedTo3 && chainInfoAlignedTo.chainLabels.has(selectedChainIdAlignedTo3)
                                         ? chainInfoAlignedTo.chainLabels.get(selectedChainIdAlignedTo3) ?? ''
                                         : '',
-                                    onChainHighlight: residueHighlightAAlignedTo.handleButtonClick,
-                                    chainHighlightOn: viewerA.isMoleculeAlignedToVisible ? residueHighlightOnAlignedTo : false,
-                                    chainHighlightDisabled: !viewerA.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo.length === 0 && !residueHighlightOnAlignedTo),
+                                    onChainHighlight: select1ResiduesA.toggle,
+                                    chainHighlightOn: viewerA.isMoleculeAlignedToVisible ? select1ResiduesA.on : false,
+                                    chainHighlightDisabled: !viewerA.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo.length === 0 && !select1ResiduesA.on),
                                     onChainInspect: residueInspectAAlignedTo.handleButtonClick,
                                     chainInspectOn: viewerA.isMoleculeAlignedToVisible ? residueInspectAAlignedTo.isInspecting : false,
                                     chainInspectDisabled: !viewerA.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo.length === 0 && !residueInspectAAlignedTo.isInspecting),
-                                    onChainHighlight2: residueHighlightAAlignedTo2.handleButtonClick,
-                                    chainHighlightOn2: viewerA.isMoleculeAlignedToVisible ? residueHighlightOnAlignedTo : false,
-                                    chainHighlightDisabled2: !viewerA.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo2.length === 0 && !residueHighlightOnAlignedTo),
+                                    onChainHighlight2: select2ResiduesA.toggle,
+                                    chainHighlightOn2: viewerA.isMoleculeAlignedToVisible ? select2ResiduesA.on : false,
+                                    chainHighlightDisabled2: !viewerA.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo2.length === 0 && !select2ResiduesA.on),
                                     onChainInspect2: residueInspectAAlignedTo2.handleButtonClick,
                                     chainInspectOn2: viewerA.isMoleculeAlignedToVisible ? residueInspectAAlignedTo2.isInspecting : false,
                                     chainInspectDisabled2: !viewerA.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo2.length === 0 && !residueInspectAAlignedTo2.isInspecting),
-                                    onChainHighlight3: residueHighlightAAlignedTo3.handleButtonClick,
-                                    chainHighlightOn3: viewerA.isMoleculeAlignedToVisible ? residueHighlightOnAlignedTo : false,
-                                    chainHighlightDisabled3: !viewerA.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo3.length === 0 && !residueHighlightOnAlignedTo),
+                                    onChainHighlight3: select3ResiduesA.toggle,
+                                    chainHighlightOn3: viewerA.isMoleculeAlignedToVisible ? select3ResiduesA.on : false,
+                                    chainHighlightDisabled3: !viewerA.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo3.length === 0 && !select3ResiduesA.on),
                                     onChainInspect3: residueInspectAAlignedTo3.handleButtonClick,
                                     chainInspectOn3: viewerA.isMoleculeAlignedToVisible ? residueInspectAAlignedTo3.isInspecting : false,
                                     chainInspectDisabled3: !viewerA.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo3.length === 0 && !residueInspectAAlignedTo3.isInspecting),
@@ -8933,8 +8782,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     onCombinedSelectionZoom: combinedSelectionZoomAAlignedTo.handleButtonClick,
                                     combinedSelectionZoomDisabled: !hasCombinedResiduesAlignedTo,
                                     onCombinedSelectionHighlight: combinedSelectionHighlightAAlignedTo.handleButtonClick,
-                                    combinedSelectionHighlightOn: viewerA.isMoleculeAlignedToVisible ? residueHighlightOnAlignedTo : false,
-                                    combinedSelectionHighlightDisabled: !viewerA.isMoleculeAlignedToVisible || (!hasCombinedResiduesAlignedTo && !residueHighlightOnAlignedTo),
+                                    combinedSelectionHighlightOn: viewerA.isMoleculeAlignedToVisible ? combinedSelectionHighlightAAlignedTo.on : false,
+                                    combinedSelectionHighlightDisabled: !viewerA.isMoleculeAlignedToVisible || !combinedSelectionHighlightAAlignedTo.hasSelection,
                                     onCombinedSelectionInspect: combinedSelectionInspectAAlignedTo.handleButtonClick,
                                     combinedSelectionInspectOn: viewerA.isMoleculeAlignedToVisible ? combinedSelectionInspectAAlignedTo.isInspecting : false,
                                     combinedSelectionInspectDisabled: !viewerA.isMoleculeAlignedToVisible || !combinedSelectionInspectAAlignedTo.hasSelection,
@@ -9095,21 +8944,21 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     chainZoomLabel3: selectedChainIdAligned3 && chainInfoAligned.chainLabels.has(selectedChainIdAligned3)
                                         ? chainInfoAligned.chainLabels.get(selectedChainIdAligned3) ?? ''
                                         : '',
-                                    onChainHighlight: residueHighlightAAligned.handleButtonClick,
-                                    chainHighlightOn: viewerA.isMoleculeAlignedVisible ? residueHighlightOnAligned : false,
-                                    chainHighlightDisabled: !viewerA.isMoleculeAlignedVisible || (selectedResidueIdsAligned.length === 0 && !residueHighlightOnAligned),
+                                    onChainHighlight: alignedResiduesA.toggle,
+                                    chainHighlightOn: viewerA.isMoleculeAlignedVisible ? alignedResiduesA.on : false,
+                                    chainHighlightDisabled: !viewerA.isMoleculeAlignedVisible || (selectedResidueIdsAligned.length === 0 && !alignedResiduesA.on),
                                     onChainInspect: residueInspectAAligned.handleButtonClick,
                                     chainInspectOn: viewerA.isMoleculeAlignedVisible ? residueInspectAAligned.isInspecting : false,
                                     chainInspectDisabled: !viewerA.isMoleculeAlignedVisible || (selectedResidueIdsAligned.length === 0 && !residueInspectAAligned.isInspecting),
-                                    onChainHighlight2: residueHighlightAAligned2.handleButtonClick,
-                                    chainHighlightOn2: viewerA.isMoleculeAlignedVisible ? residueHighlightOnAligned : false,
-                                    chainHighlightDisabled2: !viewerA.isMoleculeAlignedVisible || (selectedResidueIdsAligned2.length === 0 && !residueHighlightOnAligned),
+                                    onChainHighlight2: alignedResiduesA2.toggle,
+                                    chainHighlightOn2: viewerA.isMoleculeAlignedVisible ? alignedResiduesA2.on : false,
+                                    chainHighlightDisabled2: !viewerA.isMoleculeAlignedVisible || (selectedResidueIdsAligned2.length === 0 && !alignedResiduesA2.on),
                                     onChainInspect2: residueInspectAAligned2.handleButtonClick,
                                     chainInspectOn2: viewerA.isMoleculeAlignedVisible ? residueInspectAAligned2.isInspecting : false,
                                     chainInspectDisabled2: !viewerA.isMoleculeAlignedVisible || (selectedResidueIdsAligned2.length === 0 && !residueInspectAAligned2.isInspecting),
-                                    onChainHighlight3: residueHighlightAAligned3.handleButtonClick,
-                                    chainHighlightOn3: viewerA.isMoleculeAlignedVisible ? residueHighlightOnAligned : false,
-                                    chainHighlightDisabled3: !viewerA.isMoleculeAlignedVisible || (selectedResidueIdsAligned3.length === 0 && !residueHighlightOnAligned),
+                                    onChainHighlight3: alignedResiduesA3.toggle,
+                                    chainHighlightOn3: viewerA.isMoleculeAlignedVisible ? alignedResiduesA3.on : false,
+                                    chainHighlightDisabled3: !viewerA.isMoleculeAlignedVisible || (selectedResidueIdsAligned3.length === 0 && !alignedResiduesA3.on),
                                     onChainInspect3: residueInspectAAligned3.handleButtonClick,
                                     chainInspectOn3: viewerA.isMoleculeAlignedVisible ? residueInspectAAligned3.isInspecting : false,
                                     chainInspectDisabled3: !viewerA.isMoleculeAlignedVisible || (selectedResidueIdsAligned3.length === 0 && !residueInspectAAligned3.isInspecting),
@@ -9122,8 +8971,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     onCombinedSelectionZoom: combinedSelectionZoomAAligned.handleButtonClick,
                                     combinedSelectionZoomDisabled: !hasCombinedResiduesAligned,
                                     onCombinedSelectionHighlight: combinedSelectionHighlightAAligned.handleButtonClick,
-                                    combinedSelectionHighlightOn: viewerA.isMoleculeAlignedVisible ? residueHighlightOnAligned : false,
-                                    combinedSelectionHighlightDisabled: !viewerA.isMoleculeAlignedVisible || (!hasCombinedResiduesAligned && !residueHighlightOnAligned),
+                                    combinedSelectionHighlightOn: viewerA.isMoleculeAlignedVisible ? combinedSelectionHighlightAAligned.on : false,
+                                    combinedSelectionHighlightDisabled: !viewerA.isMoleculeAlignedVisible || !combinedSelectionHighlightAAligned.hasSelection,
                                     onCombinedSelectionInspect: combinedSelectionInspectAAligned.handleButtonClick,
                                     combinedSelectionInspectOn: viewerA.isMoleculeAlignedVisible ? combinedSelectionInspectAAligned.isInspecting : false,
                                     combinedSelectionInspectDisabled: !viewerA.isMoleculeAlignedVisible || !combinedSelectionInspectAAligned.hasSelection,
@@ -9390,21 +9239,21 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     chainZoomLabel3: selectedChainIdAlignedTo3 && chainInfoAlignedTo.chainLabels.has(selectedChainIdAlignedTo3)
                                         ? chainInfoAlignedTo.chainLabels.get(selectedChainIdAlignedTo3) ?? ''
                                         : '',
-                                    onChainHighlight: residueHighlightBAlignedTo.handleButtonClick,
-                                    chainHighlightOn: viewerB.isMoleculeAlignedToVisible ? residueHighlightOnAlignedTo : false,
-                                    chainHighlightDisabled: !viewerB.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo.length === 0 && !residueHighlightOnAlignedTo),
+                                    onChainHighlight: select1ResiduesB.toggle,
+                                    chainHighlightOn: viewerB.isMoleculeAlignedToVisible ? select1ResiduesB.on : false,
+                                    chainHighlightDisabled: !viewerB.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo.length === 0 && !select1ResiduesB.on),
                                     onChainInspect: residueInspectBAlignedTo.handleButtonClick,
                                     chainInspectOn: viewerB.isMoleculeAlignedToVisible ? residueInspectBAlignedTo.isInspecting : false,
                                     chainInspectDisabled: !viewerB.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo.length === 0 && !residueInspectBAlignedTo.isInspecting),
-                                    onChainHighlight2: residueHighlightBAlignedTo2.handleButtonClick,
-                                    chainHighlightOn2: viewerB.isMoleculeAlignedToVisible ? residueHighlightOnAlignedTo : false,
-                                    chainHighlightDisabled2: !viewerB.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo2.length === 0 && !residueHighlightOnAlignedTo),
+                                    onChainHighlight2: select2ResiduesB.toggle,
+                                    chainHighlightOn2: viewerB.isMoleculeAlignedToVisible ? select2ResiduesB.on : false,
+                                    chainHighlightDisabled2: !viewerB.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo2.length === 0 && !select2ResiduesB.on),
                                     onChainInspect2: residueInspectBAlignedTo2.handleButtonClick,
                                     chainInspectOn2: viewerB.isMoleculeAlignedToVisible ? residueInspectBAlignedTo2.isInspecting : false,
                                     chainInspectDisabled2: !viewerB.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo2.length === 0 && !residueInspectBAlignedTo2.isInspecting),
-                                    onChainHighlight3: residueHighlightBAlignedTo3.handleButtonClick,
-                                    chainHighlightOn3: viewerB.isMoleculeAlignedToVisible ? residueHighlightOnAlignedTo : false,
-                                    chainHighlightDisabled3: !viewerB.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo3.length === 0 && !residueHighlightOnAlignedTo),
+                                    onChainHighlight3: select3ResiduesB.toggle,
+                                    chainHighlightOn3: viewerB.isMoleculeAlignedToVisible ? select3ResiduesB.on : false,
+                                    chainHighlightDisabled3: !viewerB.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo3.length === 0 && !select3ResiduesB.on),
                                     onChainInspect3: residueInspectBAlignedTo3.handleButtonClick,
                                     chainInspectOn3: viewerB.isMoleculeAlignedToVisible ? residueInspectBAlignedTo3.isInspecting : false,
                                     chainInspectDisabled3: !viewerB.isMoleculeAlignedToVisible || (selectedResidueIdsAlignedTo3.length === 0 && !residueInspectBAlignedTo3.isInspecting),
@@ -9417,8 +9266,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     onCombinedSelectionZoom: combinedSelectionZoomBAlignedTo.handleButtonClick,
                                     combinedSelectionZoomDisabled: !hasCombinedResiduesAlignedTo,
                                     onCombinedSelectionHighlight: combinedSelectionHighlightBAlignedTo.handleButtonClick,
-                                    combinedSelectionHighlightOn: viewerB.isMoleculeAlignedToVisible ? residueHighlightOnAlignedTo : false,
-                                    combinedSelectionHighlightDisabled: !viewerB.isMoleculeAlignedToVisible || (!hasCombinedResiduesAlignedTo && !residueHighlightOnAlignedTo),
+                                    combinedSelectionHighlightOn: viewerB.isMoleculeAlignedToVisible ? combinedSelectionHighlightBAlignedTo.on : false,
+                                    combinedSelectionHighlightDisabled: !viewerB.isMoleculeAlignedToVisible || !combinedSelectionHighlightBAlignedTo.hasSelection,
                                     onCombinedSelectionInspect: combinedSelectionInspectBAlignedTo.handleButtonClick,
                                     combinedSelectionInspectOn: viewerB.isMoleculeAlignedToVisible ? combinedSelectionInspectBAlignedTo.isInspecting : false,
                                     combinedSelectionInspectDisabled: !viewerB.isMoleculeAlignedToVisible || !combinedSelectionInspectBAlignedTo.hasSelection,
@@ -9579,21 +9428,21 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     chainZoomLabel3: selectedChainIdAligned3 && chainInfoAligned.chainLabels.has(selectedChainIdAligned3)
                                         ? chainInfoAligned.chainLabels.get(selectedChainIdAligned3) ?? ''
                                         : '',
-                                    onChainHighlight: residueHighlightBAligned.handleButtonClick,
-                                    chainHighlightOn: viewerB.isMoleculeAlignedVisible ? residueHighlightOnAligned : false,
-                                    chainHighlightDisabled: !viewerB.isMoleculeAlignedVisible || (selectedResidueIdsAligned.length === 0 && !residueHighlightOnAligned),
+                                    onChainHighlight: alignedResiduesB.toggle,
+                                    chainHighlightOn: viewerB.isMoleculeAlignedVisible ? alignedResiduesB.on : false,
+                                    chainHighlightDisabled: !viewerB.isMoleculeAlignedVisible || (selectedResidueIdsAligned.length === 0 && !alignedResiduesB.on),
                                     onChainInspect: residueInspectBAligned.handleButtonClick,
                                     chainInspectOn: viewerB.isMoleculeAlignedVisible ? residueInspectBAligned.isInspecting : false,
                                     chainInspectDisabled: !viewerB.isMoleculeAlignedVisible || (selectedResidueIdsAligned.length === 0 && !residueInspectBAligned.isInspecting),
-                                    onChainHighlight2: residueHighlightBAligned2.handleButtonClick,
-                                    chainHighlightOn2: viewerB.isMoleculeAlignedVisible ? residueHighlightOnAligned : false,
-                                    chainHighlightDisabled2: !viewerB.isMoleculeAlignedVisible || (selectedResidueIdsAligned2.length === 0 && !residueHighlightOnAligned),
+                                    onChainHighlight2: alignedResiduesB2.toggle,
+                                    chainHighlightOn2: viewerB.isMoleculeAlignedVisible ? alignedResiduesB2.on : false,
+                                    chainHighlightDisabled2: !viewerB.isMoleculeAlignedVisible || (selectedResidueIdsAligned2.length === 0 && !alignedResiduesB2.on),
                                     onChainInspect2: residueInspectBAligned2.handleButtonClick,
                                     chainInspectOn2: viewerB.isMoleculeAlignedVisible ? residueInspectBAligned2.isInspecting : false,
                                     chainInspectDisabled2: !viewerB.isMoleculeAlignedVisible || (selectedResidueIdsAligned2.length === 0 && !residueInspectBAligned2.isInspecting),
-                                    onChainHighlight3: residueHighlightBAligned3.handleButtonClick,
-                                    chainHighlightOn3: viewerB.isMoleculeAlignedVisible ? residueHighlightOnAligned : false,
-                                    chainHighlightDisabled3: !viewerB.isMoleculeAlignedVisible || (selectedResidueIdsAligned3.length === 0 && !residueHighlightOnAligned),
+                                    onChainHighlight3: alignedResiduesB3.toggle,
+                                    chainHighlightOn3: viewerB.isMoleculeAlignedVisible ? alignedResiduesB3.on : false,
+                                    chainHighlightDisabled3: !viewerB.isMoleculeAlignedVisible || (selectedResidueIdsAligned3.length === 0 && !alignedResiduesB3.on),
                                     onChainInspect3: residueInspectBAligned3.handleButtonClick,
                                     chainInspectOn3: viewerB.isMoleculeAlignedVisible ? residueInspectBAligned3.isInspecting : false,
                                     chainInspectDisabled3: !viewerB.isMoleculeAlignedVisible || (selectedResidueIdsAligned3.length === 0 && !residueInspectBAligned3.isInspecting),
@@ -9606,8 +9455,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     onCombinedSelectionZoom: combinedSelectionZoomBAligned.handleButtonClick,
                                     combinedSelectionZoomDisabled: !hasCombinedResiduesAligned,
                                     onCombinedSelectionHighlight: combinedSelectionHighlightBAligned.handleButtonClick,
-                                    combinedSelectionHighlightOn: viewerB.isMoleculeAlignedVisible ? residueHighlightOnAligned : false,
-                                    combinedSelectionHighlightDisabled: !viewerB.isMoleculeAlignedVisible || (!hasCombinedResiduesAligned && !residueHighlightOnAligned),
+                                    combinedSelectionHighlightOn: viewerB.isMoleculeAlignedVisible ? combinedSelectionHighlightBAligned.on : false,
+                                    combinedSelectionHighlightDisabled: !viewerB.isMoleculeAlignedVisible || !combinedSelectionHighlightBAligned.hasSelection,
                                     onCombinedSelectionInspect: combinedSelectionInspectBAligned.handleButtonClick,
                                     combinedSelectionInspectOn: viewerB.isMoleculeAlignedVisible ? combinedSelectionInspectBAligned.isInspecting : false,
                                     combinedSelectionInspectDisabled: !viewerB.isMoleculeAlignedVisible || !combinedSelectionInspectBAligned.hasSelection,
