@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DeveloperGuide | ribocode1 - v0.27.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.27.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DeveloperGuide | ribocode1 - v0.28.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.28.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -29,6 +29,7 @@
 <li><a href="#molstar">Molstar</a></li>
 <li><a href="#uniprot-lookups-and-chain-labels">UniProt Lookups and Chain Labels</a></li>
 <li><a href="#highlighting-and-selection-colouring">Highlighting and Selection Colouring</a></li>
+<li><a href="#inspection-and-mol-focus">Inspection and Mol* Focus</a></li>
 <li><a href="#documentation">Documentation</a>
 <ul>
 <li><a href="#how-to-generate-documentation">How to Generate Documentation</a></li>
@@ -463,6 +464,68 @@ errors. For regressions, see
 <li>Add both integration and E2E coverage, because highlight behavior can differ under mocked vs real browser rendering.</li>
 <li>Commit authored documentation changes under <code>documentation/</code>; generated <code>docs/</code> output is ignored by Git.</li>
 </ul>
+<h3 id="independent-selection-highlights" class="tsd-anchor-link">Independent selection highlights<a href="#independent-selection-highlights" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Like inspection, highlighting belongs to each selection in <code>useChainSelections</code>,
+not to a shared dataset-level toggle. Reordering moves <code>highlightOn</code> with the
+selection; replacing a chain resets it. Chain and residue buttons for the same
+slot use the same native-aware controls. The combined Highlight button enables
+all eligible selections, or disables all active selections when all eligible
+ones are on.</p>
+<p>The highlight effect clears Ribocode's previous visual contribution and
+reapplies every active slot, including additional slots, in both viewers. This
+avoids a slot's removal erasing another slot's overlapping highlight.
+Keep dim-exclusion selections independent of highlight state: selecting a
+region still controls dimming even when its highlight is off.</p>
+<p>Mol* sequence selections remain tracked in <code>nativeResidueHighlights</code> and
+projected between viewers. The native-aware controls retain this mirroring
+instead of treating sequence selections as ordinary boolean toggles.
+Session saves store active slot indices and chain IDs in
+<code>highlights.*.residueSelections</code>, alongside the native selection records.
+Older sessions with only <code>highlights.*.residue: true</code> activate all occupied
+slots, matching their previous dataset-wide behaviour.</p>
+<p>Unlike the native inspection focus manager, highlights can cover multiple
+structures in one viewer. No split-view restriction is needed for highlighting.</p>
+<h2 id="inspection-and-mol-focus" class="tsd-anchor-link">Inspection and Mol* Focus<a href="#inspection-and-mol-focus" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Inspection is distinct from marker highlighting. Ribocode's inspection helpers
+use Mol*'s structure focus manager, which also drives the native focus controls,
+focus history and focus representation. In the currently pinned Mol* version,
+each viewer's focus manager has one <code>current</code> entry, containing a
+<code>StructureElement.Loci</code> for one structure. Setting another focus replaces that
+entry. Mol* can union loci from the same structure, but its <code>addFromLoci</code> does
+not combine loci from different structures. Focus history is not a substitute
+for simultaneous current inspection: it records previous entries and has a
+limited capacity.</p>
+<p>The independent-inspection issue
+(<a href="https://github.com/ribocode-slola/ribocode1/issues/205">#205</a>) arises in
+Ribocode as well as from this Mol* constraint. Previously, selection slots in
+the same viewer and dataset shared a residue-inspection boolean. The inspection
+effect cleared focus and applied active targets sequentially, so the last
+target could replace an earlier one.</p>
+<p>Inspection state now belongs to each selection in <code>useChainSelections</code>, so it
+moves with the selection and resets when its chain is replaced. Chain and
+residue Inspect buttons for the same slot share this state; different slots,
+including repeated chain IDs, do not. Dataset state is shared by the controls
+in both columns, while native focus is applied only in the dataset's designated
+viewer. The focus effect rebuilds the union of active same-structure loci after
+selection changes instead of individual toggle handlers clearing shared focus.
+Both session save paths store active slot indices and chain IDs in
+<code>inspectByViewer.*.*.residueSelections</code>. Loading validates those identities;
+older <code>residue</code> and <code>residueChainId</code> fields are supported as a fallback.</p>
+<p>The desired interaction is for each chain/residue selection and dataset to
+have independent inspection state, with multiple active selections retained
+when another is toggled off. A same-structure union can represent those active
+residues in native Mol* focus. Showing active AlignedTo and Aligned details
+simultaneously in each viewer would require additional Ribocode UI or a future
+Mol* capability; a custom summary alone would not reproduce all native focus
+interactions and visual behaviour. The agreed approach is to show AlignedTo in
+the left viewer and Aligned in the right viewer using their native focus
+controls, at the cost of not displaying both datasets' native details in each
+viewer. Reassess the constraint when updating the Mol* pin rather than assuming
+it is permanent.</p>
+<p>An implementation should preserve selection identity across slot reordering,
+apply visibility rules, handle insertion codes, and save and restore inspection
+state, including older sessions. Test actual focused loci and behaviour in both
+viewers with real structures as well as control state in integration tests.</p>
 <h2 id="documentation" class="tsd-anchor-link">Documentation<a href="#documentation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>This project uses <a href="https://typedoc.org/">TypeDoc</a> to generate API documentation from TypeScript source code and comments. There is a <a href="UserGuide.html">User Guide</a> to help users to use Ribocode.</p>
 <p>There is a <a href="CHANGELOG.html">CHANGELOG</a> which summarises changes, particularly changes to the UI or key underlying functionality.</p>
@@ -1007,6 +1070,10 @@ personal email addresses to source-file metadata.</p>
 <li><a href="#mapping-chains-to-accessions"><span>Mapping chains to accessions</span></a></li>
 <li><a href="#discovery-requests-and-caching"><span>Discovery, requests and caching</span></a></li></ul></li>
 <li><a href="#highlighting-and-selection-colouring"><span>Highlighting and <wbr/>Selection <wbr/>Colouring</span></a></li>
+<li>
+<ul>
+<li><a href="#independent-selection-highlights"><span>Independent selection highlights</span></a></li></ul></li>
+<li><a href="#inspection-and-mol-focus"><span>Inspection and <wbr/>Mol* <wbr/>Focus</span></a></li>
 <li><a href="#documentation"><span>Documentation</span></a></li>
 <li>
 <ul>
@@ -1065,7 +1132,7 @@ personal email addresses to source-file metadata.</p>
 <ul>
 <li><a href="#working-from-a-fork"><span>Working from a fork</span></a></li></ul></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.27.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.28.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>
