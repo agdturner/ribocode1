@@ -637,6 +637,125 @@ describe('ViewerColumn', () => {
         );
     });
 
+    it('creates new representations with the theme resolved by the app', async () => {
+        const addRepresentationA = vi.fn().mockResolvedValue('rep-a');
+        const addRepresentationB = vi.fn().mockResolvedValue('rep-b');
+        const resolveAddedRepresentationTheme = vi.fn(() => ({
+            activeThemeKind: 'residue-type' as const,
+            colorThemeName: 'Aligned-default-residue-colors',
+            chainThemeName: 'default',
+            residueThemeName: 'Aligned-default-residue-colors',
+        }));
+        const viewer = {
+            key: 'A',
+            moleculeAligned: { filename: '6xu8.cif' },
+            moleculeAlignedTo: null,
+            isMoleculeAlignedVisible: true,
+            isMoleculeAlignedToVisible: true,
+            handleFileInputButtonClick: vi.fn(),
+            fileInputRef: { current: null },
+            ref: { current: null },
+        } as any;
+        const otherViewer = { ...viewer, key: 'B' } as any;
+
+        const props = getLoadDataRowProps({
+            viewer,
+            otherViewer,
+            molstar: {
+                addRepresentation: addRepresentationA,
+                representationRefs: {},
+                repIdMap: {},
+                pluginRef: { current: null },
+            },
+            otherMolstar: {
+                addRepresentation: addRepresentationB,
+                representationRefs: {},
+                repIdMap: {},
+                pluginRef: { current: null },
+            },
+            realignedStructRefs: {},
+            otherRealignedStructRefs: {},
+            isMoleculeAlignedLoaded: true,
+            isMoleculeAlignedToLoaded: true,
+            viewerReady: true,
+            otherViewerReady: true,
+            representationType: 'spacefill',
+            setRepresentationType: vi.fn(),
+            colorsFile: { handleButtonClick: vi.fn(), inputRef: { current: null }, handleFileChange: vi.fn() },
+            isMoleculeColoursLoaded: false,
+            structureRef: 'ref-a',
+            otherStructureRef: 'ref-b',
+            selectedSubunit: 'All',
+            setSelectedSubunit: vi.fn(),
+            subunitZoomLabel: 'All',
+            onSubunitHighlight: vi.fn(),
+            subunitHighlightOn: false,
+            subunitHighlightDisabled: false,
+            onSubunitInspect: vi.fn(),
+            subunitInspectOn: false,
+            subunitInspectDisabled: false,
+            onSubunitZoom: vi.fn(),
+            subunitZoomDisabled: false,
+            subunitToChainIds: new Map(),
+            chainInfo: { chainLabels: new Map([['A', 'Chain A']]) },
+            selectedChainId: 'A',
+            setSelectedChainId: vi.fn(),
+            chainZoomLabel: 'Chain A',
+            onChainHighlight: vi.fn(),
+            chainHighlightOn: false,
+            chainHighlightDisabled: false,
+            onChainInspect: vi.fn(),
+            chainInspectOn: false,
+            chainInspectDisabled: false,
+            onChainZoom: vi.fn(),
+            chainZoomDisabled: false,
+            residueInfo: { residueLabels: new Map(), residueToAtomIds: {} },
+            selectedResidueIds: [],
+            setSelectedResidueIds: vi.fn(),
+            residueZoomLabel: '',
+            onResidueHighlight: vi.fn(),
+            residueHighlightOn: false,
+            residueHighlightDisabled: true,
+            onResidueInspect: vi.fn(),
+            residueInspectOn: false,
+            residueInspectDisabled: true,
+            onResidueZoom: vi.fn(),
+            residueZoomDisabled: true,
+            zoomExtraRadius: 0,
+            setZoomExtraRadius: vi.fn(),
+            zoomMinRadius: 0,
+            setZoomMinRadius: vi.fn(),
+            fog: { enabled: false, near: 0, far: 100 },
+            setFog: { setEnabled: vi.fn(), setNear: vi.fn(), setFar: vi.fn() },
+            clipping: { minNear: 1, clipRadius: 100 },
+            setClipping: { setMinNear: vi.fn(), setClipRadius: vi.fn() },
+            updateFog: vi.fn(),
+            handleFileChange: vi.fn(),
+            Aligned: 'Aligned',
+            allowedRepresentationTypes: ['spacefill'] as any,
+            syncEnabled: false,
+            realignedRepRefs: {},
+            setRealignedRepRefs: vi.fn(),
+            setRealignedStructRefs: vi.fn(),
+            colorMode: 'chain',
+            resolveAddedRepresentationTheme,
+        });
+
+        await props.onAddRepresentationClick();
+
+        const expectedTheme = {
+            name: 'Aligned-default-residue-colors',
+            params: { __ribocodeActiveThemeKind: 'residue-type' },
+        };
+        const expectedPrefs = {
+            activeThemeKind: 'residue-type',
+            chainThemeName: 'default',
+            residueThemeName: 'Aligned-default-residue-colors',
+        };
+        expect(addRepresentationA).toHaveBeenCalledWith('Aligned', 'ref-a', 'spacefill', expectedTheme, expect.any(String), true, expectedPrefs);
+        expect(addRepresentationB).toHaveBeenCalledWith('Aligned', 'ref-b', 'spacefill', expectedTheme, expect.any(String), true, expectedPrefs);
+    });
+
     it('uses selected colour theme for new representations', () => {
         const addRepresentationA = vi.fn();
         const addRepresentationB = vi.fn();

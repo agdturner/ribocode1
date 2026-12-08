@@ -23,6 +23,7 @@ import { useUpdateChainInfo } from './hooks/useUpdateChainInfo';
 import { useUpdateResidueInfo } from './hooks/useUpdateResidueInfo';
 import { PluginCommands as MolPluginCommands } from 'molstar/lib/mol-plugin/commands';
 import ViewerColumn , {
+    type AddedRepresentationTheme,
     getLoadDataRowProps,
     getMoleculeUIAlignedToProps,
     getMoleculeUIAlignedProps,
@@ -2495,6 +2496,33 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         forceUpdate();
     }, [forceUpdate, molstarA.repIdMapRef, molstarB.repIdMapRef, selectedResidueThemeByMode, updateRepresentationThemePref, viewerA.ref, viewerB.ref]);
 
+    const registerDefaultResidueTheme = useCallback((modeKey: ColorThemeMode) => {
+        const defaultThemeName = DEFAULT_RESIDUE_THEME_BY_MODE[modeKey];
+        const canonicalRows = Array.from(getResidueTypeColorMapForDefaultTheme(modeKey).entries()).map(([type, color]) => ({
+            residue_type: type,
+            color,
+        }));
+        const existingRows = getThemeRowsByName(defaultThemeName);
+        const rowsToUse = canonicalRows.length > 0 ? canonicalRows : existingRows;
+        if (rowsToUse.length === 0) return;
+
+        registerLoadedColorTheme(defaultThemeName, rowsToUse);
+        setLoadedColorThemeRowsByName(prev => {
+            const previousRows = Array.isArray(prev[defaultThemeName]) ? prev[defaultThemeName] : [];
+            const isSameLength = previousRows.length === rowsToUse.length;
+            const isSameRows = isSameLength && previousRows.every((row, idx) => {
+                const nextRow = rowsToUse[idx] as any;
+                return String(row?.residue_type ?? '') === String(nextRow?.residue_type ?? '')
+                    && String(row?.color ?? '') === String(nextRow?.color ?? '');
+            });
+            if (isSameRows) return prev;
+            return {
+                ...prev,
+                [defaultThemeName]: rowsToUse,
+            };
+        });
+    }, [getResidueTypeColorMapForDefaultTheme, getThemeRowsByName, registerLoadedColorTheme]);
+
     // Complete both viewers' updates before accepting the next theme transition.
     const residueThemeUpdateQueue = useRef<Promise<void>>(Promise.resolve());
     const setRepresentationResidueTheme = useCallback((mode: MoleculeMode, repRef: string, themeName: string): Promise<void> => {
@@ -2539,31 +2567,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             };
             const ensureDefaultResidueThemeForMode = (targetMode: MoleculeMode) => {
                 if (!isDefaultThemeSelection) return;
-                const targetModeKey: ColorThemeMode = targetMode === 'Aligned' ? 'Aligned' : 'AlignedTo';
-                const defaultThemeName = DEFAULT_RESIDUE_THEME_BY_MODE[targetModeKey];
-                const canonicalRows = Array.from(getResidueTypeColorMapForDefaultTheme(targetModeKey).entries()).map(([type, color]) => ({
-                    residue_type: type,
-                    color,
-                }));
-                const existingRows = getThemeRowsByName(defaultThemeName);
-                const rowsToUse = canonicalRows.length > 0 ? canonicalRows : existingRows;
-                if (rowsToUse.length === 0) return;
-
-                registerLoadedColorTheme(defaultThemeName, rowsToUse);
-                setLoadedColorThemeRowsByName(prev => {
-                    const previousRows = Array.isArray(prev[defaultThemeName]) ? prev[defaultThemeName] : [];
-                    const isSameLength = previousRows.length === rowsToUse.length;
-                    const isSameRows = isSameLength && previousRows.every((row, idx) => {
-                        const nextRow = rowsToUse[idx] as any;
-                        return String(row?.residue_type ?? '') === String(nextRow?.residue_type ?? '')
-                            && String(row?.color ?? '') === String(nextRow?.color ?? '');
-                    });
-                    if (isSameRows) return prev;
-                    return {
-                        ...prev,
-                        [defaultThemeName]: rowsToUse,
-                    };
-                });
+                registerDefaultResidueTheme(targetMode === 'Aligned' ? 'Aligned' : 'AlignedTo');
             };
             const ensureThemeRegistered = (plugin: PluginUIContext | null, themeNameToRegister: string) => {
                 if (!plugin) return;
@@ -2724,11 +2728,20 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         updateRepresentationThemePref,
         viewerA.ref,
         viewerB.ref,
-        getThemeRowsByName,
-        getResidueTypeColorMapForDefaultTheme,
-        registerLoadedColorTheme,
-        setLoadedColorThemeRowsByName,
+        registerDefaultResidueTheme,
     ]);
+
+    // Mol* replaces unregistered theme names with its default (chain) theme when it creates a representation, so resolve and register the selected theme first.
+    const resolveAddedRepresentationTheme = useCallback((mode: MoleculeMode): AddedRepresentationTheme => {
+        const modeKey: ColorThemeMode = mode === Aligned ? 'Aligned' : 'AlignedTo';
+        const chainThemeName = selectedColorThemeByMode[modeKey] ?? DEFAULT_COLOR_THEME_NAME;
+        const residueThemeName = getPreferredResidueThemeIdForMode(modeKey);
+        if (colorModeByMode[modeKey] !== 'residue-type') {
+            return { activeThemeKind: 'chain', colorThemeName: chainThemeName, chainThemeName, residueThemeName };
+        }
+        if (residueThemeName === DEFAULT_RESIDUE_THEME_BY_MODE[modeKey]) registerDefaultResidueTheme(modeKey);
+        return { activeThemeKind: 'residue-type', colorThemeName: residueThemeName, chainThemeName, residueThemeName };
+    }, [colorModeByMode, getPreferredResidueThemeIdForMode, registerDefaultResidueTheme, selectedColorThemeByMode]);
 
     const handleSelectChainIdAlignedTo = useCallback((chainId: string) => {
         setSelectedChainIdAlignedTo(chainId);
@@ -3219,7 +3232,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     painted: StructureElement.Loci.size(StructureElement.Loci.intersect(chain, painted)),
                 };
             },
-            getChainTransparency: (viewerKey: ViewerKey, mode: typeof AlignedTo | typeof Aligned, chainId: string, residueIds?: string[]) => {
+            getChainTransparency: (viewerKey: ViewerKey, mode: typeof AlignedTo | typeof Aligned, chainId: string, residueIds?: string[], representationRef?: string) => {
                 const plugin = viewerKey === A ? viewerA.ref.current : viewerB.ref.current;
                 const structureRef = (viewerKey === A ? molstarA : molstarB).structureRefs[mode];
                 if (!plugin || !structureRef) return null;
@@ -3227,7 +3240,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 const loci = residueIds
                     ? getResiduesLoci(plugin, structureRef, chainId, residueIds)
                     : getChainLoci(plugin, structureRef, chainId);
-                const representation = structure?.components.flatMap(component => component.representations)[0]?.cell.obj?.data.repr;
+                const representation = structure?.components.flatMap(component => component.representations)
+                    .find((rep, index) => representationRef ? rep.cell.transform.ref === representationRef : index === 0)?.cell.obj?.data.repr;
                 if (!loci || !representation) return null;
                 return {
                     total: StructureElement.Loci.size(loci),
@@ -6168,6 +6182,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         structureRefAAligned,
         structureRefBAlignedTo,
         structureRefBAligned,
+        molstarA.representationRefs,
+        molstarB.representationRefs,
         viewerA.ref,
         viewerB.ref,
     ]);
@@ -9127,6 +9143,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     isMoleculeColoursLoaded: isMoleculeAlignedToColoursLoaded,
                                     colorMode: colorModeByMode.AlignedTo,
                                     onColorModeChange: (mode: RepresentationColorMode) => setColorModeByMode(prev => ({ ...prev, AlignedTo: mode })),
+                                    resolveAddedRepresentationTheme: () => resolveAddedRepresentationTheme(AlignedTo),
                                     residueTypeColorsById: residueTypeColorsByMode.AlignedTo,
                                     residueTypeCounts: residueTypeCountsByMode.AlignedTo,
                                     onResidueTypeColorChange: (residueType: string, color: string) => updateResidueTypeColorInTheme(selectedResidueThemeByMode.AlignedTo, residueType, color, 'AlignedTo'),
@@ -9315,6 +9332,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     isMoleculeColoursLoaded: isMoleculeAlignedColoursLoaded,
                                     colorMode: colorModeByMode.Aligned,
                                     onColorModeChange: (mode: RepresentationColorMode) => setColorModeByMode(prev => ({ ...prev, Aligned: mode })),
+                                    resolveAddedRepresentationTheme: () => resolveAddedRepresentationTheme(Aligned),
                                     residueTypeColorsById: residueTypeColorsByMode.Aligned,
                                     residueTypeCounts: residueTypeCountsByMode.Aligned,
                                     onResidueTypeColorChange: (residueType: string, color: string) => updateResidueTypeColorInTheme(selectedResidueThemeByMode.Aligned, residueType, color, 'Aligned'),
@@ -9609,6 +9627,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     isMoleculeColoursLoaded: isMoleculeAlignedToColoursLoaded,
                                     colorMode: colorModeByMode.AlignedTo,
                                     onColorModeChange: (mode: RepresentationColorMode) => setColorModeByMode(prev => ({ ...prev, AlignedTo: mode })),
+                                    resolveAddedRepresentationTheme: () => resolveAddedRepresentationTheme(AlignedTo),
                                     residueTypeColorsById: residueTypeColorsByMode.AlignedTo,
                                     residueTypeCounts: residueTypeCountsByMode.AlignedTo,
                                     onResidueTypeColorChange: (residueType: string, color: string) => updateResidueTypeColorInTheme(selectedResidueThemeByMode.AlignedTo, residueType, color, 'AlignedTo'),
@@ -9797,6 +9816,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     isMoleculeColoursLoaded: isMoleculeAlignedColoursLoaded,
                                     colorMode: colorModeByMode.Aligned,
                                     onColorModeChange: (mode: RepresentationColorMode) => setColorModeByMode(prev => ({ ...prev, Aligned: mode })),
+                                    resolveAddedRepresentationTheme: () => resolveAddedRepresentationTheme(Aligned),
                                     residueTypeColorsById: residueTypeColorsByMode.Aligned,
                                     residueTypeCounts: residueTypeCountsByMode.Aligned,
                                     onResidueTypeColorChange: (residueType: string, color: string) => updateResidueTypeColorInTheme(selectedResidueThemeByMode.Aligned, residueType, color, 'Aligned'),

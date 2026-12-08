@@ -12,6 +12,7 @@ A chronological version based list of changes.
 - Make the `Dim unselected` slider control actual opacity of grey unselected regions, with 100% opaque and 0% transparent; preserve the setting in sessions.
 - Add an experimental comparison movie control for synchronized horizontal or vertical orbit previews and side-by-side MP4 exports. The prototype preserves the existing camera framing and restores both cameras and the sync setting afterwards.
 - Fix `Dim unselected` so all selected chains remain undimmed in chain theme mode, and selected residues across all chain slots remain undimmed in residue theme mode. Add unit and browser regression coverage for multiple selections in both datasets and viewers.
+- Fix representations added with `+` ignoring the selected theme and `Dim unselected` ([#203](https://github.com/ribocode-slola/ribocode1/issues/203)). New representations now use the selected chain or residue theme (previously the Default residue theme fell back to chain colours) and are dimmed straight away when `Dim unselected` is on. Add a browser regression test.
 - Restore native title-tooltip availability on disabled Bootstrap-styled controls by overriding disabled button pointer-event behavior, and add a regression test covering hoverability for disabled General Controls buttons.
 
 ## [v0.27.0]
