@@ -19,12 +19,14 @@ interface Props {
     datasetNames: [string, string];
     reference: ChainSelection[];
     moving: ChainSelection[];
+    /** Per-stop motions and durations, kept by the caller so they persist while the panel is closed. */
+    plans: TourStopPlan[];
+    onPlansChange: (plans: TourStopPlan[]) => void;
     disabled?: boolean;
     onRunningChange: (running: boolean) => void;
 }
 
-export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, disabled = false, onRunningChange }: Props) {
-    const [plans, setPlans] = useState<TourStopPlan[]>([]);
+export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, plans, onPlansChange, disabled = false, onRunningChange }: Props) {
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState('');
     const [error, setError] = useState('');
@@ -43,11 +45,11 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
     }
     const stopPlans = stops.map((_, index) => plans[index] ?? defaultPlan());
     const totalSeconds = tourSeconds(stopPlans);
-    const updatePlan = (index: number, change: Partial<TourStopPlan>) => setPlans(() => {
-        const next = [...stopPlans];
-        next[index] = { ...next[index], ...change };
-        return next;
-    });
+    const updatePlan = (index: number, change: Partial<TourStopPlan>) => {
+        const next = plans.length > stopPlans.length ? [...plans] : [...stopPlans];
+        next[index] = { ...stopPlans[index], ...change };
+        onPlansChange(next);
+    };
     const toggleMotion = (index: number, motion: TourMotion, checked: boolean) => updatePlan(index, {
         motions: checked ? [...stopPlans[index].motions, motion] : stopPlans[index].motions.filter(m => m !== motion),
     });

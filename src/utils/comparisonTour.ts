@@ -26,6 +26,16 @@ export interface TourStopPlan {
     seconds: number;
 }
 
+/** Validates per-stop plans from a saved session, replacing unknown motions and durations with defaults. */
+export function restoreTourStopPlans(value: unknown): TourStopPlan[] {
+    if (!Array.isArray(value)) return [];
+    return value.map(entry => {
+        const motions = Array.isArray(entry?.motions) ? TOUR_MOTIONS.filter(motion => entry.motions.includes(motion)) : [...TOUR_MOTIONS];
+        const seconds = TOUR_STOP_SECONDS.includes(entry?.seconds) ? entry.seconds : DEFAULT_TOUR_STOP_SECONDS;
+        return { motions, seconds };
+    });
+}
+
 export function tourStopSeconds(plan: TourStopPlan): number {
     return plan.motions.length ? plan.seconds : TOUR_PAUSE_SECONDS;
 }

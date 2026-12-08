@@ -1021,6 +1021,46 @@ describe('App integration: AlignedTo and Aligned loading', () => {
     expect(inspectResidueBtn).not.toBeDisabled();
   });
 
+  it('restores and saves residue tour movie settings with the session', async () => {
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('banner')).toBeInTheDocument());
+    const onSessionLoaded = (globalThis as any).__onSessionLoaded as ((session: any, files: Record<string, File>) => Promise<void>);
+    const session = {
+      viewerA: { moleculeAlignedTo: { filename: '4ug0.cif' }, moleculeAligned: { filename: '6xu8.cif' } },
+      viewerB: { moleculeAligned: { filename: '6xu8.cif' } },
+      uiState: {
+        selections: {
+          alignedTo: { chainId: 'A', residueIds: ['10'], residueId: '10' },
+          aligned: { chainId: 'B', residueIds: ['20'], residueId: '20' },
+        },
+        movie: { open: true, stops: [{ motions: ['vertical', 'fly'], seconds: 96 }] },
+      },
+    };
+    await onSessionLoaded(session, { '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif') });
+
+    const stopVertical = await screen.findByLabelText('Stop 1: Orbit vertical', {}, { timeout: 5000 });
+    expect(stopVertical).toBeChecked();
+    expect(screen.getByLabelText('Stop 1: Orbit horizontal')).not.toBeChecked();
+    expect(screen.getByLabelText('Stop 1 duration (seconds)')).toHaveValue('96');
+
+    // Settings persist while the panel is closed and reopened.
+    fireEvent.change(screen.getByLabelText('Stop 1 duration (seconds)'), { target: { value: '24' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Movie', exact: true } as any));
+    await waitFor(() => expect(screen.queryByLabelText('Stop 1 duration (seconds)')).not.toBeInTheDocument());
+    expect((globalThis as any).__getSessionState().uiState.movie).toEqual({
+      open: false, stops: [{ motions: ['vertical', 'fly'], seconds: 24 }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Movie', exact: true } as any));
+    expect(await screen.findByLabelText('Stop 1 duration (seconds)')).toHaveValue('24');
+    expect((globalThis as any).__getSessionState().uiState.movie.open).toBe(true);
+
+    // Sessions without movie settings reset to defaults.
+    await onSessionLoaded({ ...session, uiState: { selections: session.uiState.selections } },
+      { '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif') });
+    await waitFor(() => expect(screen.queryByLabelText('Stop 1 duration (seconds)')).not.toBeInTheDocument());
+    expect((globalThis as any).__getSessionState().uiState.movie).toEqual({ open: false, stops: [] });
+  });
+
   it('does not mirror inspect to a hidden dataset in the opposite viewer (regression)', async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole('banner')).toBeInTheDocument());

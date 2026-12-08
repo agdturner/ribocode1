@@ -44,6 +44,7 @@ import { useSubunitState } from './hooks/useSubunitState';
 import { allowedRepresentationTypes, AllowedRepresentationType } from './types/ribocode';
 import GeneralControls from './components/GeneralControls';
 import ComparisonTour from './components/ComparisonTour';
+import { restoreTourStopPlans, type TourStopPlan } from './utils/comparisonTour';
 import { ViewerState } from './components/RibocodeViewer';
 import { useMolstarViewer } from './hooks/useMolstarViewer';
 import { loadMoleculeFileToViewer } from 'molstar/lib/extensions/ribocode/structure';
@@ -130,6 +131,10 @@ interface ResidueRealignDebugStatus {
 }
 
 interface SessionUiState {
+    movie?: {
+        open?: boolean;
+        stops?: TourStopPlan[];
+    };
     zoom?: {
         extraRadius: number;
         minRadius: number;
@@ -1098,6 +1103,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [isRestoringSessionCameras, setIsRestoringSessionCameras] = useState(false);
     const [isComparisonMovieRunning, setIsComparisonMovieRunning] = useState(false);
     const [isMovieOpen, setIsMovieOpen] = useState(false);
+    const [moviePlans, setMoviePlans] = useState<TourStopPlan[]>([]);
     const [showUniprotAccessionInChainLabelsA, setShowUniprotAccessionInChainLabelsA] = useState(true);
     const [showUniprotAccessionInChainLabelsB, setShowUniprotAccessionInChainLabelsB] = useState(true);
     const [selectionDisplayByMode, setSelectionDisplayByMode] = useState<SelectionDisplayByMode>({
@@ -7968,6 +7974,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 alignedTo: chainFinderQueryAlignedTo,
                 aligned: chainFinderQueryAligned,
             },
+            movie: { open: isMovieOpen, stops: moviePlans },
             colorThemesByMode: {
                 alignedTo: {
                     selectedThemeName: selectedColorThemeByMode.AlignedTo,
@@ -8180,6 +8187,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     alignedTo: chainFinderQueryAlignedTo,
                     aligned: chainFinderQueryAligned,
                 },
+                movie: { open: isMovieOpen, stops: moviePlans },
                 colorThemesByMode: {
                     alignedTo: {
                         selectedThemeName: selectedColorThemeByMode.AlignedTo,
@@ -8404,6 +8412,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     setZoomMinRadiusB(uiState.zoom.minRadius);
                 }
             }
+            // Movie plans belong to the loaded selections, so sessions without them reset to defaults.
+            setIsMovieOpen(uiState?.movie?.open === true);
+            setMoviePlans(restoreTourStopPlans(uiState?.movie?.stops));
             const clippingUiA = uiState?.clippingByViewer?.viewerA;
             const clippingUiB = uiState?.clippingByViewer?.viewerB;
             if (clippingUiA && Number.isFinite(clippingUiA.minNear) && Number.isFinite(clippingUiA.clipRadius)) {
@@ -9058,7 +9069,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         reference={alignedToSelections.slots}
                         moving={alignedSelections.slots}
                         refs={[[structureRefAAlignedTo, structureRefAAligned], [structureRefBAlignedTo, structureRefBAligned]]}
-                        disabled={false}
+                        plans={moviePlans}
+                        onPlansChange={setMoviePlans}
                         onRunningChange={setIsComparisonMovieRunning}
                     />}
                     {experimentalMultiChain && (

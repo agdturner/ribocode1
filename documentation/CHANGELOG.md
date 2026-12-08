@@ -3,7 +3,7 @@ A chronological version based list of changes.
 
 ## [Unreleased]
 
-- Replace the `Comparison movie (experimental)` panel with a `Movie` button next to `Align Residues` that opens the residue tour. Each tour stop now has its own `Orbit horizontal`, `Orbit vertical` and `Fly along axis` checkboxes (all ticked by default, run in that order) and its own 24, 48 (default) or 96 second duration; stops with no motions pause for 8 seconds. The panel shows the total duration. The single-orbit movie, which needed manual zooming first, is removed.
+- Replace the `Comparison movie (experimental)` panel with a `Movie` button next to `Align Residues` that opens the residue tour. Each tour stop now has its own `Orbit horizontal`, `Orbit vertical` and `Fly along axis` checkboxes (all ticked by default, run in that order) and its own 24, 48 (default) or 96 second duration; stops with no motions pause for 8 seconds. The panel shows the total duration. The single-orbit movie, which needed manual zooming first, is removed. Movie settings persist while the panel is closed and are saved and restored with sessions.
 - Replace the `Unselected opacity` and per-representation `Opacity` sliders with percentage boxes: type a whole percentage, or use the arrows or keyboard arrow keys to step by 5%. Valid values apply immediately; out-of-range values are corrected on Enter or blur.
 - Remove the clipping sliders, leaving `Min Near` and `Clip Radius` number boxes: type a value, or use the arrows or keyboard arrow keys to step by 1. Both opacity and clipping boxes share a `NumberInput` component.
 - Lower the default `Unselected opacity` from 45% to 5% so dimmed regions recede further behind the selection.

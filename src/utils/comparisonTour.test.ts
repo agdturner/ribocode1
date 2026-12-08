@@ -5,7 +5,7 @@ import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { ValueCell } from 'molstar/lib/mol-util/value-cell';
 import { vi } from 'vitest';
 import { buildFlyAxis } from './comparisonFlyPath';
-import { applyComparisonTour, buildTourTimeline, restoreComparisonTour, selectedTourStops, syncRenderBounds, tourSeconds, type PreparedTour } from './comparisonTour';
+import { applyComparisonTour, buildTourTimeline, restoreComparisonTour, restoreTourStopPlans, selectedTourStops, syncRenderBounds, tourSeconds, type PreparedTour } from './comparisonTour';
 
 const close = (v: Vec3, expected: number[]) => expect(Array.from(v)).toEqual(expected.map(x => expect.closeTo(x, 5)));
 
@@ -37,6 +37,19 @@ describe('selection-based residue tours', () => {
         expect(timeline.segments[6].end).toBeCloseTo(48);
         expect(timeline.segments[10].end).toBeCloseTo(56);
         expect(timeline.segments[11]).toMatchObject({ start: 56, end: 60, stop: -1 });
+    });
+
+    it('restores saved stop plans, replacing invalid motions and durations with defaults', () => {
+        expect(restoreTourStopPlans(undefined)).toEqual([]);
+        expect(restoreTourStopPlans([
+            { motions: ['fly', 'spin', 'horizontal'], seconds: 24 },
+            { motions: [], seconds: 12 },
+            null,
+        ])).toEqual([
+            { motions: ['horizontal', 'fly'], seconds: 24 },
+            { motions: [], seconds: 48 },
+            { motions: ['horizontal', 'vertical', 'fly'], seconds: 48 },
+        ]);
     });
 
     it('skips or replaces flights at stops with no clear long axis', () => {
