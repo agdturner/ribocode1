@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>UserGuide | ribocode1 - v0.26.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.26.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>UserGuide | ribocode1 - v0.27.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.27.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -22,6 +22,7 @@
 <li><a href="#chain-selection">Chain Selection</a></li>
 <li><a href="#supported-file-formats">Supported File Formats</a></li>
 <li><a href="#sessions">Sessions</a></li>
+<li><a href="#comparison-movies-experimental">Comparison Movies (experimental)</a></li>
 <li><a href="#troubleshooting-before-reporting-issues">Troubleshooting Before Reporting Issues</a></li>
 </ul>
 <h2 id="data-and-mol-acknowledgements" class="tsd-anchor-link">Data and Mol* Acknowledgements<a href="#data-and-mol-acknowledgements" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
@@ -127,7 +128,7 @@
 <li><code>Aligned</code></li>
 </ul>
 </li>
-<li>Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control.</li>
+<li>Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control. Opacity is a percentage box (10–100%): type a value or use the arrows to step by 5%.</li>
 </ul>
 </li>
 <li><code>Load AlignedTo</code>
@@ -161,9 +162,9 @@
 <li><code>Clipping controls</code>
 <ul>
 <li>Hidden by default.</li>
-<li>Allows users to modify clipping in Mol* viewer.</li>
-<li><code>Min Near</code> controls and syncs with the Mol* Min Near setting. This has a <code>Reset</code> to reset to the Mol* default for the current zoom.</li>
-<li><code>Clip Radius</code> controls and syncs with the Mol* Clip Radius setting. This has a <code>Reset</code> to reset to the Mol* default for the current zoom.</li>
+<li>Allows users to modify clipping in Mol* viewer using number boxes (<code>Min Near</code> from 0.1 to 100, <code>Clip Radius</code> from 0 to 99).</li>
+<li><code>Min Near</code> controls and syncs with the Mol* Min Near setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a <code>Reset</code> to reset to the Mol* default for the current zoom.</li>
+<li><code>Clip Radius</code> controls and syncs with the Mol* Clip Radius setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a <code>Reset</code> to reset to the Mol* default for the current zoom.</li>
 </ul>
 </li>
 <li><code>Select and Zoom Controls</code>
@@ -177,7 +178,7 @@
 <ul>
 <li><code>Zoom extraRadius</code> and <code>minRadius</code>.</li>
 <li><code>Highlight display</code> (<code>Highlight (halo)</code>, <code>Colour overlay</code>, <code>Hybrid</code>).</li>
-<li><code>Dim unselected</code> with adjustable <code>Strength</code>.</li>
+<li><code>Dim unselected</code> with adjustable <code>Unselected opacity</code> (default 5%).</li>
 </ul>
 </li>
 </ul>
@@ -291,7 +292,7 @@
 <li><code>AlignedTo</code></li>
 </ul>
 </li>
-<li>Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control.</li>
+<li>Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control. Opacity is a percentage box (10–100%): type a value or use the arrows to step by 5%.</li>
 </ul>
 </li>
 <li><code>Load Aligned</code>
@@ -326,9 +327,9 @@
 <li><code>Clipping controls</code>
 <ul>
 <li>Hidden by default.</li>
-<li>Allows users to modify clipping in Mol* viewer.</li>
-<li><code>Min Near</code> controls and syncs with the Mol* Min Near setting. This has a <code>Reset</code> to reset to the Mol* default for the current zoom.</li>
-<li><code>Clip Radius</code> controls and syncs with the Mol* Clip Radius setting. This has a <code>Reset</code> to reset to the Mol* default for the current zoom.</li>
+<li>Allows users to modify clipping in Mol* viewer using number boxes (<code>Min Near</code> from 0.1 to 100, <code>Clip Radius</code> from 0 to 99).</li>
+<li><code>Min Near</code> controls and syncs with the Mol* Min Near setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a <code>Reset</code> to reset to the Mol* default for the current zoom.</li>
+<li><code>Clip Radius</code> controls and syncs with the Mol* Clip Radius setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a <code>Reset</code> to reset to the Mol* default for the current zoom.</li>
 </ul>
 </li>
 <li><code>Select and Zoom Controls</code>
@@ -342,7 +343,7 @@
 <ul>
 <li><code>Zoom extraRadius</code> and <code>minRadius</code>.</li>
 <li><code>Highlight display</code> (<code>Highlight (halo)</code>, <code>Colour overlay</code>, <code>Hybrid</code>).</li>
-<li><code>Dim unselected</code> with adjustable <code>Strength</code>.</li>
+<li><code>Dim unselected</code> with adjustable <code>Unselected opacity</code> (default 5%).</li>
 </ul>
 </li>
 </ul>
@@ -556,6 +557,7 @@
 <li>As an <code>Aligned</code> dataset is loaded, it's atom positions are centralized and aligned with the centralized <code>AlignedTo</code> atom positions using an algorithm.</li>
 <li>In <code>Viewer A</code>, the loaded <code>Aligned</code> dataset is hidden by default. Use the <code>Aligned</code> visibility (eye) button in <code>MoleculeUI</code> to show it.</li>
 <li>If a chain is selected, residue selection from that chain is supported and the <code>Zoom</code>, <code>Highlight</code> and <code>Inspect</code> controls become actionable for the chain.</li>
+<li>With <code>Dim unselected</code> enabled, a chain theme keeps all selected chains undimmed, including additional selection slots; a residue theme keeps the selected residues across those slots undimmed. Unselected regions are grey and their transparency is controlled by <code>Unselected opacity</code>: 100% is opaque and 0% is fully transparent, and the default is 5%. Type a whole percentage or use the box's arrows (or the keyboard arrow keys) to step by 5%; values outside the range are corrected when you press Enter or leave the box. The setting is independent for AlignedTo and Aligned and does not require the highlight buttons to be on.</li>
 <li>Every selected chain has its own residue controls, including dynamically added <code>Select 4</code> and later slots. Open a slot and choose <code>Show Residue Controls</code> to select residues, use bulk or residue-type actions, and zoom, highlight or inspect them. <code>Select Shared</code> compares the corresponding slots in the two datasets. Removing or changing a chain clears later slots and their residue selections. Session save/load preserves each chain's residue selections, including an empty selection.</li>
 <li>Use the <code>Up</code> and <code>Down</code> buttons beside a selected chain to swap it with the adjacent selected chain. Its residue selection moves with it. Reordering affects only that dataset, and the new order is saved in sessions. <code>Select 1</code> is the primary chain used by default chain alignment, while <code>Select Shared</code> compares corresponding slots, so moving a chain can change those pairings.</li>
 <li>Residue labels in <code>Select</code> follow Mol* style: <code>code number [auth n]</code> (for example <code>GLY 70 [auth 70]</code>, <code>A 12 [auth 12]</code>).</li>
@@ -571,7 +573,7 @@
 <p>Synchronization is <code>Off</code> by default. If selected to be <code>On</code>, camera changes (rotation/pan/zoom) from the active viewer are propagated to the other viewer as relative deltas.</p>
 <p>Please refer to the <a href="https://molstar.org/viewer-docs/">Mol* viewer Documentation</a> for details of the Mol* UI. Each Ribocode viewer shows the Mol* 3D canvas and viewport buttons, while the additional Mol* panels (sequence, left panel, structure tools and log) are hidden by default. Use <code>Show Advanced Mol* Controls</code> in a column to open them below that viewer, and <code>Hide Advanced Mol* Controls</code> to close them. When selection mode is active, its toolbar appears across the top of the viewer; scroll the toolbar horizontally if the column is too narrow to show every action.</p>
 <p>Users can save and load a session via the <code>Session</code> menu. A <code>Load</code> rather than a <code>Load all</code> does not load the data. For security reasons data loading is a manual process, but once the <code>AlignedTo</code> and <code>Aligned</code> data are selected, the representations are recreated and the loaded session should be in the same state as when the session was saved.</p>
-<p>Session <code>uiState</code> persists <code>Residue Zoom</code> settings, per-dataset <code>Include UniProt accession in labels</code> settings, highlight toggle states, and selection display preferences (<code>Highlight display</code>, <code>Dim unselected</code>, and <code>Strength</code>), so visual behavior is restored consistently when a session is loaded.</p>
+<p>Session <code>uiState</code> persists <code>Residue Zoom</code> settings, per-dataset <code>Include UniProt accession in labels</code> settings, highlight toggle states, and selection display preferences (<code>Highlight display</code>, <code>Dim unselected</code>, and <code>Unselected opacity</code>), so visual behavior is restored consistently when a session is loaded.</p>
 <p>Residue highlights created by Mol* selections are also saved and restored when
 the corresponding dataset is loaded. If a residue highlight was turned off
 before saving, its checked residue selection remains but its marker stays off.
@@ -579,6 +581,16 @@ Older sessions saved before this feature do not contain Mol* highlight state.
 Residues sharing an author number but having different insertion codes are
 listed and mirrored separately.</p>
 <p>The <code>Session</code> &gt; <code>Save All</code> saves all the data and all the UI state into a single file so that this can be shared and reloaded using <code>Session</code> &gt; <code>Load All</code>.</p>
+<h2 id="comparison-movies-experimental" class="tsd-anchor-link">Comparison Movies (experimental)<a href="#comparison-movies-experimental" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>These experimental controls make a synchronized side-by-side movie of the two datasets that visits the selected residues. Open them with the <code>Movie</code> button next to <code>Align Residues</code>; it is enabled once residues are selected, and clicking it again closes the panel. While a movie previews or exports, other controls are blocked; use <code>Stop</code> to cancel. Exported files are saved by the browser as downloads.</p>
+<h3 id="residue-tour" class="tsd-anchor-link">Residue tour<a href="#residue-tour" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Select chains and residues in both datasets first. The tour uses the current selections automatically, pairing the same selection slot on each side and visiting occupied slots in order; the planned stops are listed in the <code>Residue tour movie (experimental)</code> panel. Change the selection order in the existing selection controls. Each occupied slot must have a chain and selected residues in both datasets; incomplete pairs are reported rather than skipped.</p>
+<p>Each stop in the list has its own motion checkboxes, <code>Orbit horizontal</code>, <code>Orbit vertical</code> and <code>Fly along axis</code> (all ticked by default), and its own duration: 24 seconds (fast), 48 seconds (normal, the default) or 96 seconds (long). Ticked motions run in that order. A stop with no motions ticked realigns, zooms in, pauses and zooms out over a fixed 8 seconds, so its duration is disabled. The panel shows the total duration, including 4 seconds at the end to restore the initial view. These settings are kept when the panel is closed and reopened, and are saved with the session (<code>Save</code> and <code>Save All</code>), together with whether the panel is open. Loading a session without movie settings resets them to the defaults. Settings belong to stop positions, so if the selection slots change, each stop keeps the settings of its position in the list. Use <code>Preview residue tour</code> or <code>Export residue tour MP4</code> (saved as <code>ribocode-residue-tour.mp4</code>). During a preview the status shows the current stage and residues.</p>
+<p>For example, load <code>6XU6.cif</code> as AlignedTo and <code>6xu8.cif</code> as Aligned, select chain <code>CU</code> with all its residues in the first slot of each dataset, and chain <code>CP</code> with all its residues in the second slot. Enabling <code>Dim unselected</code> with a residue colour theme makes the selected chains stand out.</p>
+<p>Each stop fits the Aligned structure independently to AlignedTo. Like the current <strong>Align Residues</strong> operation, it pairs selected atoms by their order in the structures, truncating any excess atoms; it does not establish residue or atom correspondence. The report gives ordered pair counts, selected atom counts and RMSD. Inspect the result carefully before interpreting it, particularly for dissimilar chains or selections with missing atoms. Insufficient or collinear coordinates are rejected.</p>
+<p>Preview and export use the same timeline: a full-extent view, then at each stop a gradual rigid realignment, zoom in, the ticked motions and zoom out, then a return to the initial alignment and full-extent view for looping. Each orbit is a full turn around the selection, returning to the starting view; before flying along the axis after an orbit, the camera moves smoothly to the start of the flight. Longer stops move more slowly and take proportionally longer to export. The movement shows a <strong>change of alignment</strong>, not molecular deformation. The movie preserves existing representation, colour and dimming settings. After completion, cancellation or error, the pre-tour representations and cameras are restored and camera synchronization resumes as before.</p>
+<p>Export creates a side-by-side 720 × 392 H.264 MP4 at 12 frames per second, labelled by dataset name (for example <code>6XU6</code>) and the current stage and residues. If a dataset name is unavailable, its role (<code>AlignedTo</code> or <code>Aligned</code>) is used. Each exported viewport is square, so its framing may differ from the on-screen viewer. To keep this experimental export practical, image-pass multisampling and illumination are disabled during rendering and restored afterwards. Rendering runs locally and can take considerably longer than the movie duration for large structures. Stop any other Mol* animations first, and avoid changing viewer settings until it finishes.</p>
+<p><code>Fly along axis</code> is a tracking shot along the selected residues. After realignment, one straight line is fitted through both datasets' selected residues together, along their longest spread, using each residue's CA atom (P or C4′ for nucleotides, otherwise the residue centre). Both viewers follow this same line, in the same direction, even when the two selections differ in residue order or numbering. The line runs from the end nearest the first selected AlignedTo residue towards the last, ignoring the outermost 5% of residues at each end. The camera zooms in to the start of the line and looks at it from the side where the selection appears widest, keeping the line horizontal on screen. It tracks along the line, orbits 180° around the far end, then tracks back so the return pass shows the other side. The depth slab is wide enough to include most selected residues, at least 20 Å either side. The Aligned viewer looks from the same side as the AlignedTo viewer. The status shows each dataset's selected residue nearest the current point on the line; residue numbers need not match. If a selection is roughly round (its longest spread is less than 1.2 times the next), the flight is skipped at that stop, or, if it is the only motion ticked, the stop orbits horizontally and vertically instead; the fit report says so. The straight line gives an overview of the selection and does not follow local twists or imply residue-level correspondence.</p>
 <h2 id="troubleshooting-before-reporting-issues" class="tsd-anchor-link">Troubleshooting Before Reporting Issues<a href="#troubleshooting-before-reporting-issues" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>If you see unexpected behavior (for example unusual alignment/orientation, stale labels, or controls not reflecting recent actions), run:</p>
 <ul>
@@ -637,9 +649,13 @@ listed and mirrored separately.</p>
 <li>
 <ul>
 <li><a href="#re-align-implementation-note"><span>Re-<wbr/>align implementation note</span></a></li></ul></li>
+<li><a href="#comparison-movies-experimental"><span>Comparison <wbr/>Movies (experimental)</span></a></li>
+<li>
+<ul>
+<li><a href="#residue-tour"><span>Residue tour</span></a></li></ul></li>
 <li><a href="#troubleshooting-before-reporting-issues"><span>Troubleshooting <wbr/>Before <wbr/>Reporting <wbr/>Issues</span></a></li></ul><a href="#if-the-issue-disappears-after-reset-include-that-detail-in-your-report-as-it-helps-triage-stale-state-problems-faster"><span>If the issue disappears after reset, include that detail in your report as it helps triage stale-<wbr/>state problems faster.</span></a></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.26.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.27.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

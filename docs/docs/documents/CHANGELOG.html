@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>CHANGELOG | ribocode1 - v0.26.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.26.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>CHANGELOG | ribocode1 - v0.27.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.27.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -13,7 +13,24 @@
 <p>A chronological version based list of changes.</p>
 <h2 id="unreleased" class="tsd-anchor-link">[Unreleased]<a href="#unreleased" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ul>
+<li>Replace the <code>Comparison movie (experimental)</code> panel with a <code>Movie</code> button next to <code>Align Residues</code> that opens the residue tour. Each tour stop now has its own <code>Orbit horizontal</code>, <code>Orbit vertical</code> and <code>Fly along axis</code> checkboxes (all ticked by default, run in that order) and its own 24, 48 (default) or 96 second duration; stops with no motions pause for 8 seconds. The panel shows the total duration. The single-orbit movie, which needed manual zooming first, is removed. Movie settings persist while the panel is closed and are saved and restored with sessions.</li>
+<li>Replace the <code>Unselected opacity</code> and per-representation <code>Opacity</code> sliders with percentage boxes: type a whole percentage, or use the arrows or keyboard arrow keys to step by 5%. Valid values apply immediately; out-of-range values are corrected on Enter or blur.</li>
+<li>Remove the clipping sliders, leaving <code>Min Near</code> and <code>Clip Radius</code> number boxes: type a value, or use the arrows or keyboard arrow keys to step by 1. Both opacity and clipping boxes share a <code>NumberInput</code> component.</li>
+<li>Lower the default <code>Unselected opacity</code> from 45% to 5% so dimmed regions recede further behind the selection.</li>
+<li>Rename the per-residue-type <code>Add</code>/<code>Remove</code> buttons in residue selection controls to <code>Select</code>/<code>Clear</code>, matching <code>Select All</code> and <code>Clear</code>, with tooltips such as &quot;Select ALA residues, keeping other selected residues.&quot; Residue list checkboxes get matching tooltips (for example &quot;Clear ALA 12, keeping other selected residues.&quot;).</li>
+<li>Add an experimental residue comparison tour that uses the current paired selection slots. Each stop realigns the Aligned dataset with an animated rigid transition, zooms in, then orbits horizontally, vertically or both, or flies along the selection's axis. Fly along axis is a side-on tracking shot along one line fitted through both superposed selections; it turns 180° at the far end and returns. Selections with no clear long axis orbit instead. Tours last 24, 48 (default) or 96 seconds, show fit reports, and can be previewed or exported as a side-by-side MP4 with dataset names (such as <code>6XU6</code> and <code>6XU8</code>) in panel headers. Cameras, alignment and display settings are restored afterwards, and moved Aligned geometry keeps accurate culling bounds so selected chains do not flicker.</li>
+<li>Make the <code>Dim unselected</code> slider control actual opacity of grey unselected regions, with 100% opaque and 0% transparent; preserve the setting in sessions.</li>
+<li>Add an experimental comparison movie control for synchronized horizontal or vertical orbit previews and side-by-side MP4 exports. The prototype preserves the existing camera framing and restores both cameras and the sync setting afterwards.</li>
+<li>Fix <code>Dim unselected</code> so all selected chains remain undimmed in chain theme mode, and selected residues across all chain slots remain undimmed in residue theme mode. Add unit and browser regression coverage for multiple selections in both datasets and viewers.</li>
+<li>Fix representations added with <code>+</code> ignoring the selected theme and <code>Dim unselected</code> (<a href="https://github.com/ribocode-slola/ribocode1/issues/203">#203</a>). New representations now use the selected chain or residue theme (previously the Default residue theme fell back to chain colours) and are dimmed straight away when <code>Dim unselected</code> is on. Add a browser regression test.</li>
+<li>Restore native title-tooltip availability on disabled Bootstrap-styled controls by overriding disabled button pointer-event behavior, and add a regression test covering hoverability for disabled General Controls buttons.</li>
+</ul>
+<h2 id="v0270" class="tsd-anchor-link">[v0.27.0]<a href="#v0270" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<ul>
+<li>Add release-governance guidance for single-maintainer operation, including a documented maintainer-override path, minimum release checks, and recommended GitHub branch-protection/bypass setup.</li>
+<li>Adopt Bootstrap-backed button styling for key controls by adding explicit button <code>className</code> variants and corresponding <code>App.css</code> updates, improving visual clarity and making active/disabled interaction states easier to distinguish.</li>
 <li>Use neutral grey (<code>#808080</code>) for chains and residue types omitted from loaded custom colour themes, including colour-editor swatches. Preserve built-in Default palettes and export only explicit custom theme entries.</li>
+<li>Add Louise Grimble to project contributors metadata and align touched source-file headers with contributor attribution while omitting personal email addresses from updated metadata.</li>
 </ul>
 <h2 id="v0260" class="tsd-anchor-link">[v0.26.0]<a href="#v0260" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ul>
@@ -493,6 +510,7 @@
 <div class="tsd-accordion-details"><a href="#change-log"><span>Change <wbr/>Log</span></a>
 <ul>
 <li><a href="#unreleased"><span>[<wbr/>Unreleased]</span></a></li>
+<li><a href="#v0270"><span>[v0.27.0]</span></a></li>
 <li><a href="#v0260"><span>[v0.26.0]</span></a></li>
 <li><a href="#v0250"><span>[v0.25.0]</span></a></li>
 <li><a href="#v0240"><span>[v0.24.0]</span></a></li>
@@ -542,7 +560,7 @@
 <li><a href="#v044-2025-12-22"><span>[v0.4.4] -<wbr/> 2025-<wbr/>12-<wbr/>22</span></a></li>
 <li><a href="#v043-2025-12-20"><span>[v0.4.3] -<wbr/> 2025-<wbr/>12-<wbr/>20</span></a></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.26.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.27.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

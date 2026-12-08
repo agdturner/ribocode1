@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DeveloperGuide | ribocode1 - v0.26.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.26.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DeveloperGuide | ribocode1 - v0.27.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.27.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -547,6 +547,8 @@ and patch numbers when incrementing the major number. If an existing
 project-authored source file lacks these fields, add them when modifying it.
 Do not treat file versions as application release versions or modify
 third-party or generated files solely to add metadata.</p>
+<p>For author metadata in source headers, list contributor names without personal
+email addresses.</p>
 <h3 id="recommended-bump-commands" class="tsd-anchor-link">Recommended bump commands<a href="#recommended-bump-commands" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>From the project root, use one of the npm scripts:</p>
 <ul>
@@ -592,6 +594,35 @@ third-party or generated files solely to add metadata.</p>
 </li>
 </ol>
 <p>The workflow matches tag pushes, validates the full <code>vX.Y.Z</code> format against <code>package.json</code>, and only publishes in <code>ribocode-slola/ribocode1</code>. Neither a branch beginning with <code>v</code> nor a tag pushed to a fork publishes an official release. A GitHub Release created manually on a fork stays there: a tag can be pushed elsewhere, but release notes and uploaded assets are not transferred.</p>
+<h3 id="maintainer-override-policy" class="tsd-anchor-link">Maintainer override policy<a href="#maintainer-override-policy" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>The default release path is checklist + review. When only one maintainer is
+available, or an urgent release is required, the maintainer may override review
+requirements and proceed if all of the following are true:</p>
+<ol>
+<li>The override reason is documented in the PR and release notes (for example
+<code>sole maintainer available</code> or <code>urgent hotfix</code>).</li>
+<li>Minimum quality checks are completed and recorded:
+<ul>
+<li><code>npm run release:check</code></li>
+<li>relevant tests for the scope</li>
+<li>changelog and version alignment</li>
+</ul>
+</li>
+<li>The deployed source SHA is verified before tagging, as required in the
+checklist above.</li>
+<li>If any usual gate was skipped, create a follow-up issue that captures what
+was skipped and why.</li>
+</ol>
+<h3 id="github-settings-for-single-maintainer-operation" class="tsd-anchor-link">GitHub settings for single-maintainer operation<a href="#github-settings-for-single-maintainer-operation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>To keep guardrails while still allowing emergency progress:</p>
+<ul>
+<li>Keep branch protection on <code>main</code> and require status checks.</li>
+<li>If approval rules block sole-maintainer releases, allow maintainer/admin
+bypass for protected branches and document each bypass reason in the PR.</li>
+<li>Limit deploy/tag permissions to maintainers.</li>
+<li>Prefer deploying from upstream <code>main</code> merge commits only (never from local-only
+commits).</li>
+</ul>
 <h2 id="roadmap" class="tsd-anchor-link">Roadmap<a href="#roadmap" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>Planned future work is tracked in <a href="ROADMAP.html">ROADMAP.md</a>.</p>
 <p>Developers looking for contributions should consult both:</p>
@@ -894,8 +925,9 @@ Their shared setup waits for Viewer B's <strong>Hide 6XU8</strong> button before
 <hr>
 <h2 id="contributing" class="tsd-anchor-link">Contributing<a href="#contributing" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>If you contribute changes, please submit a Pull Request that includes documentation updates and, if appropriate, includes tests.</p>
-<p>The project lists contributors in <code>package.json</code>. Contributors may add their details
-there and to the authors in the header of source files they modify.</p>
+<p>The project lists contributors in <code>package.json</code>. Contributors may add their names
+there and to the authors in the header of source files they modify. Do not add
+personal email addresses to source-file metadata.</p>
 <p>For contribution ideas, bug reports, or feature requests, please visit the <a href="https://github.com/ribocode-slola/ribocode1/issues">GitHub Issues page</a>.</p>
 <p>When triaging bug reports for unexpected UI/alignment behavior, ask reporters to run <code>Session &gt; Reset Local Caches</code> and retry the same steps before filing (or updating) the issue. This helps quickly separate stale local state problems from reproducible product defects.</p>
 <p>For planned future direction and potential contribution areas, also review <a href="ROADMAP.html">ROADMAP.md</a>.</p>
@@ -990,7 +1022,9 @@ there and to the authors in the header of source files they modify.</p>
 <li><a href="#source-file-metadata"><span>Source-<wbr/>file metadata</span></a></li>
 <li><a href="#recommended-bump-commands"><span>Recommended bump commands</span></a></li>
 <li><a href="#ui-version-display"><span>UI version display</span></a></li>
-<li><a href="#release-checklist"><span>Release checklist</span></a></li></ul></li>
+<li><a href="#release-checklist"><span>Release checklist</span></a></li>
+<li><a href="#maintainer-override-policy"><span>Maintainer override policy</span></a></li>
+<li><a href="#github-settings-for-single-maintainer-operation"><span>Git<wbr/>Hub settings for single-<wbr/>maintainer operation</span></a></li></ul></li>
 <li><a href="#roadmap"><span>Roadmap</span></a></li>
 <li><a href="#session-fidelity-inventory-v017x"><span>Session <wbr/>Fidelity <wbr/>Inventory (v0.17.x)</span></a></li>
 <li>
@@ -1031,7 +1065,7 @@ there and to the authors in the header of source files they modify.</p>
 <ul>
 <li><a href="#working-from-a-fork"><span>Working from a fork</span></a></li></ul></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.26.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.27.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

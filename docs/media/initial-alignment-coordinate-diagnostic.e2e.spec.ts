@@ -2,7 +2,7 @@
  * Playwright E2E test to ensure initial load uses stable aligned transform baseline after hard cache flush.
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
- * @author Copilot, Andy Turner <agdturner@gmail.com>
+ * @author Copilot, Andy Turner
  * @version 1.0.0
  * @lastModified 2026-11-23
  */
