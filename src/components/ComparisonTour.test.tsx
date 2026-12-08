@@ -5,7 +5,7 @@ import { Camera } from 'molstar/lib/mol-canvas3d/camera';
 import ComparisonTour from './ComparisonTour';
 import { prepareComparisonTour } from '../utils/comparisonTour';
 
-vi.mock('../utils/comparisonMovie', () => ({ nextFrame: () => Promise.resolve(0), renderComparisonMovie: vi.fn() }));
+vi.mock('../utils/comparisonMovie', () => ({ MOVIE_FPS: 12, nextFrame: () => Promise.resolve(0), renderComparisonMovie: vi.fn() }));
 vi.mock('../utils/comparisonTour', async importOriginal => ({
     ...await importOriginal<typeof import('../utils/comparisonTour')>(),
     prepareComparisonTour: vi.fn(),
@@ -31,9 +31,10 @@ describe('residue tour controls', () => {
             moving={[{ chainId: 'CU', residueIds: ['193', '195'] }]}
             disabled={false} onRunningChange={onRunningChange} />);
         expect(screen.getByLabelText('Movie stops')).toHaveTextContent('CU (2 residues) / CU (2 residues)');
-        expect(screen.getByLabelText('Tour orbit direction')).toHaveValue('both');
-        expect(screen.getByLabelText('Tour duration (seconds)')).toHaveValue('48');
-        expect(Array.from((screen.getByLabelText('Tour duration (seconds)') as HTMLSelectElement).options, option => option.value)).toEqual(['24', '48', '96']);
+        for (const motion of ['Orbit horizontal', 'Orbit vertical', 'Fly along axis']) expect(screen.getByLabelText(`Stop 1: ${motion}`)).toBeChecked();
+        expect(screen.getByLabelText('Stop 1 duration (seconds)')).toHaveValue('48');
+        expect(Array.from((screen.getByLabelText('Stop 1 duration (seconds)') as HTMLSelectElement).options, option => option.value)).toEqual(['24', '48', '96']);
+        expect(screen.getByText('Total duration: 52 seconds, including 4 seconds to restore the initial view.')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Preview residue tour' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('incompatible residues');
         expect(vi.mocked(prepareComparisonTour).mock.calls[0][2]).toEqual([{
@@ -44,14 +45,20 @@ describe('residue tour controls', () => {
         consoleError.mockRestore();
     });
 
-    it('disables the orbit direction while flying along the chain', () => {
+    it('sets motions and durations for each stop', () => {
         render(<ComparisonTour viewerA={viewer()} viewerB={viewer()} refs={[[ 'a', 'b' ], [ 'c', 'd' ]]} datasetNames={['6XU6', '6XU8']}
-            reference={[{ chainId: 'CU', residueIds: ['194'] }]} moving={[{ chainId: 'CU', residueIds: ['193'] }]}
-            disabled={false} onRunningChange={vi.fn()} />);
-        expect(screen.getByLabelText('Tour style')).toHaveValue('orbit');
-        expect(screen.getByLabelText('Tour orbit direction')).toBeEnabled();
-        fireEvent.change(screen.getByLabelText('Tour style'), { target: { value: 'fly' } });
-        expect(screen.getByLabelText('Tour orbit direction')).toBeDisabled();
+            reference={[{ chainId: 'CU', residueIds: ['194'] }, { chainId: 'CP', residueIds: ['2'] }]}
+            moving={[{ chainId: 'CU', residueIds: ['193'] }, { chainId: 'CP', residueIds: ['3'] }]}
+            onRunningChange={vi.fn()} />);
+        expect(screen.getByText(/Total duration: 100 seconds/)).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Stop 1 duration (seconds)'), { target: { value: '96' } });
+        expect(screen.getByLabelText('Stop 2 duration (seconds)')).toHaveValue('48');
+        expect(screen.getByText(/Total duration: 148 seconds/)).toBeInTheDocument();
+        for (const motion of ['Orbit horizontal', 'Orbit vertical', 'Fly along axis']) fireEvent.click(screen.getByLabelText(`Stop 2: ${motion}`));
+        expect(screen.getByLabelText('Stop 1: Fly along axis')).toBeChecked();
+        expect(screen.getByLabelText('Stop 2 duration (seconds)')).toBeDisabled();
+        expect(screen.getByText(/Total duration: 108 seconds/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Preview residue tour' })).toBeEnabled();
     });
 
     it('disables the tour and explains incomplete selection pairs', () => {

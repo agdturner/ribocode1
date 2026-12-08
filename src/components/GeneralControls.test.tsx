@@ -71,6 +71,8 @@ describe('GeneralControls', () => {
     expect(handleRealignToSubunits).toHaveBeenCalled();
     expect(realignSubunitBtn).not.toBeDisabled();
 
+    expect(container.querySelector('#test-controls-movie-btn')).toBeNull();
+
     // Test disabled state
     unmount();
     const { getByRole: getByRole2 } = render(
@@ -207,5 +209,30 @@ describe('GeneralControls', () => {
 
     expect(disabledAlignChainsButton).toBeDisabled();
     expect(getComputedStyle(disabledAlignChainsButton).pointerEvents).toBe('auto');
+  });
+
+  it('toggles the movie panel when residues are selected', () => {
+    const onToggleMovie = vi.fn();
+    const props = {
+      viewerA: {}, viewerB: {}, activeViewer: 'A' as ViewerKey, syncEnabled: false, setSyncEnabled: vi.fn(), syncDisabled: false,
+      selectedChainIdAlignedTo: A, selectedChainIdAligned: B, realignmentExists: false, handleRealignToChains: vi.fn(),
+      canRealignToResidues: false, residueRealignmentExists: false, residueRealignSummary: '', handleRealignToResidues: vi.fn(),
+      selectedSubunitAlignedTo: '', selectedSubunitAligned: '', subunitRealignmentExists: false, canRealignToSubunits: false,
+      handleRealignToSubunits: vi.fn(), onToggleMovie,
+    };
+    const { getByRole, rerender } = render(<GeneralControls {...props} />);
+    expect(getByRole('button', { name: 'Movie' })).toBeDisabled();
+    expect(getByRole('button', { name: 'Movie' })).toHaveAttribute('title', 'Disabled until residues are selected in both viewers.');
+    rerender(<GeneralControls {...props} canRealignToResidues />);
+    const movie = getByRole('button', { name: 'Movie' });
+    expect(movie).toHaveAttribute('id', 'generalcontrols-movie-btn');
+    expect(movie).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(movie);
+    expect(onToggleMovie).toHaveBeenCalledTimes(1);
+    rerender(<GeneralControls {...props} movieOpen />);
+    expect(getByRole('button', { name: 'Movie' })).toBeEnabled();
+    expect(getByRole('button', { name: 'Movie' })).toHaveAttribute('aria-expanded', 'true');
+    rerender(<GeneralControls {...props} movieOpen movieRunning canRealignToResidues />);
+    expect(getByRole('button', { name: 'Movie' })).toBeDisabled();
   });
 });

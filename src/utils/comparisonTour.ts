@@ -10,9 +10,29 @@ import { orbitSnapshot, type OrbitAxis } from './comparisonMovie';
 import { buildFlyAxis, flyAxisLabel, flyAxisPoint, flySnapshot, MIN_ELONGATION, type FlyAxis } from './comparisonFlyPath';
 import type { ChainSelection } from '../hooks/useChainSelections';
 
-export type TourOrbitAxis = OrbitAxis | 'both';
-/** Orbit around each stop, or fly along the long axis of its selected residues. */
-export type TourMotion = TourOrbitAxis | 'fly';
+/** A motion made at a tour stop: a full orbit, or a flight along the long axis of its selected residues. */
+export type TourMotion = OrbitAxis | 'fly';
+/** Motions run in this order at each stop. */
+export const TOUR_MOTIONS: TourMotion[] = ['horizontal', 'vertical', 'fly'];
+export const TOUR_STOP_SECONDS = [24, 48, 96];
+export const DEFAULT_TOUR_STOP_SECONDS = 48;
+/** A stop with no motions realigns, zooms in, pauses briefly and zooms out. */
+export const TOUR_PAUSE_SECONDS = 8;
+/** Time to return to the initial alignment and full-extent view after the last stop. */
+export const TOUR_RESTORE_SECONDS = 4;
+
+export interface TourStopPlan {
+    motions: TourMotion[];
+    seconds: number;
+}
+
+export function tourStopSeconds(plan: TourStopPlan): number {
+    return plan.motions.length ? plan.seconds : TOUR_PAUSE_SECONDS;
+}
+
+export function tourSeconds(plans: TourStopPlan[]): number {
+    return plans.reduce((total, plan) => total + tourStopSeconds(plan), TOUR_RESTORE_SECONDS);
+}
 
 export interface TourSelection {
     chainId: string;
@@ -48,7 +68,7 @@ interface TourStop {
     focus: [Camera.Snapshot, Camera.Snapshot];
     tracks: [FlyAxis, FlyAxis];
     flyStart: [Camera.Snapshot, Camera.Snapshot];
-    /** Set when a selection has no clear long axis, so fly mode orbits this stop instead. */
+    /** Set when a selection has no clear long axis, so it cannot be flown along. */
     flyFallback?: string;
     report: string;
 }
@@ -159,7 +179,7 @@ export function prepareComparisonTour(
             transforms: transforms as [Mat4, Mat4], focus: focus as [Camera.Snapshot, Camera.Snapshot],
             tracks: tracks as [FlyAxis, FlyAxis], flyStart: flyStart as [Camera.Snapshot, Camera.Snapshot],
             flyFallback: Math.min(tracks[0].elongation, tracks[1].elongation) < MIN_ELONGATION
-                ? `no clear long axis (elongation ${Math.min(tracks[0].elongation, tracks[1].elongation).toFixed(2)}), so fly mode orbits this stop`
+                ? `no clear long axis (elongation ${Math.min(tracks[0].elongation, tracks[1].elongation).toFixed(2)})`
                 : undefined,
             report: reports.join('; '),
         };
@@ -199,13 +219,6 @@ function lerpSnapshot(a: Camera.Snapshot, b: Camera.Snapshot, t: number): Camera
 
 const ease = (t: number) => t * t * (3 - 2 * t);
 
-export function tourOrbitSnapshot(snapshot: Camera.Snapshot, axis: TourOrbitAxis, phase: number): Camera.Snapshot {
-    if (axis !== 'both') return orbitSnapshot(snapshot, axis, phase);
-    return phase <= 0.5
-        ? orbitSnapshot(snapshot, 'horizontal', ease(phase * 2))
-        : orbitSnapshot(snapshot, 'vertical', ease((phase - 0.5) * 2));
-}
-
 /**
  * Mol* computes culling bounds for a representation transform without its model matrix,
  * so moved geometry can be culled at its original position. Recompute them from the draw transforms.
@@ -242,24 +255,97 @@ function flyCamera(start: Camera.Snapshot, track: FlyAxis, phase: number): { cam
     return { camera: flySnapshot(orbitSnapshot(atEnd, 'horizontal', 0.5), flyAxisPoint(track, fraction)), fraction, leg: 'back' };
 }
 
-/**
- * Six units per stop: align, zoom in, three units of orbit or flight, zoom out;
- * then one unit to restore the alignment.
- */
-export function applyComparisonTour(viewers: [PluginUIContext, PluginUIContext], tour: PreparedTour, motion: TourMotion, phase: number): [string, string] {
+type SegmentKind = 'realign' | 'zoom-in' | 'move' | TourMotion | 'pause' | 'zoom-out' | 'restore';
+
+interface TourSegment {
+    kind: SegmentKind;
+    /** Index of the stop, or -1 for the final restore. */
+    stop: number;
+    start: number;
+    end: number;
+}
+
+export interface TourTimeline {
+    segments: TourSegment[];
+    seconds: number;
+    /** Motions actually run at each stop, after allowing for selections that cannot be flown along. */
+    motions: TourMotion[][];
+    /** Explains any change to a stop's chosen motions. */
+    notes: (string | undefined)[];
+}
+
+/** Segment lengths in units: realign, zoom in, each motion (with a move between differently framed motions), zoom out. */
+const SEGMENT_UNITS: Record<SegmentKind, number> = {
+    realign: 1, 'zoom-in': 1, move: 1, horizontal: 3, vertical: 3, fly: 3, pause: 1, 'zoom-out': 1, restore: 1,
+};
+
+export function buildTourTimeline(tour: Pick<PreparedTour, 'stops'>, plans: TourStopPlan[]): TourTimeline {
+    if (plans.length !== tour.stops.length) throw new Error('Each movie stop needs motion settings.');
+    const segments: TourSegment[] = [];
+    const motions: TourMotion[][] = [];
+    const notes: (string | undefined)[] = [];
+    let time = 0;
+    tour.stops.forEach((stop, index) => {
+        const plan = plans[index];
+        let chosen = TOUR_MOTIONS.filter(motion => plan.motions.includes(motion));
+        let note: string | undefined;
+        if (chosen.includes('fly') && stop.flyFallback) {
+            chosen = chosen.filter(motion => motion !== 'fly');
+            note = chosen.length ? `${stop.flyFallback}, so fly along axis is skipped`
+                : `${stop.flyFallback}, so this stop orbits instead`;
+            if (!chosen.length) chosen = ['horizontal', 'vertical'];
+        }
+        motions.push(chosen);
+        notes.push(note);
+        const kinds: SegmentKind[] = ['realign', 'zoom-in'];
+        if (!chosen.length) kinds.push('pause');
+        chosen.forEach((motion, i) => {
+            if (i > 0 && (motion === 'fly') !== (chosen[i - 1] === 'fly')) kinds.push('move');
+            kinds.push(motion);
+        });
+        kinds.push('zoom-out');
+        const seconds = tourStopSeconds(plan);
+        const unit = seconds / kinds.reduce((total, kind) => total + SEGMENT_UNITS[kind], 0);
+        for (const kind of kinds) {
+            segments.push({ kind, stop: index, start: time, end: time + SEGMENT_UNITS[kind] * unit });
+            time += SEGMENT_UNITS[kind] * unit;
+        }
+    });
+    segments.push({ kind: 'restore', stop: -1, start: time, end: time + TOUR_RESTORE_SECONDS });
+    return { segments, seconds: time + TOUR_RESTORE_SECONDS, motions, notes };
+}
+
+/** Camera where a motion starts and ends: orbits return to the focus view; flights start and end at the track. */
+function motionStart(stop: TourStop, motion: SegmentKind | undefined, i: number): Camera.Snapshot {
+    return motion === 'fly' ? stop.flyStart[i] : stop.focus[i];
+}
+
+function motionEnd(stop: TourStop, motion: SegmentKind | undefined, i: number): Camera.Snapshot {
+    return motion === 'fly' ? flyCamera(stop.flyStart[i], stop.tracks[i], 1).camera : stop.focus[i];
+}
+
+const STAGE_LABELS: Partial<Record<SegmentKind, string>> = {
+    realign: 'Realigning', 'zoom-in': 'Zooming in', move: 'Moving', horizontal: 'Orbiting horizontally',
+    vertical: 'Orbiting vertically', pause: 'Paused', 'zoom-out': 'Zooming out',
+};
+
+/** Moves both viewers to a point in the tour; returns the status label for each viewer. */
+export function applyComparisonTour(viewers: [PluginUIContext, PluginUIContext], tour: PreparedTour, timeline: TourTimeline, phase: number): [string, string] {
     viewers.forEach(viewer => {
         if (viewer.canvas3d && !viewer.canvas3d.props.camera.manualReset) {
             viewer.canvas3d.setProps({ camera: { manualReset: true } });
         }
     });
-    const time = Math.max(0, Math.min(1, phase)) * (tour.stops.length * 6 + 1);
-    const stopIndex = Math.min(Math.floor(time / 6), tour.stops.length - 1);
+    const time = Math.max(0, Math.min(1, phase)) * timeline.seconds;
+    const segmentIndex = Math.max(0, timeline.segments.findIndex(segment => time < segment.end));
+    const segment = time >= timeline.seconds ? timeline.segments[timeline.segments.length - 1] : timeline.segments[segmentIndex];
+    const progress = Math.max(0, Math.min(1, (time - segment.start) / (segment.end - segment.start)));
+    const stopIndex = segment.stop < 0 ? tour.stops.length - 1 : segment.stop;
     const stop = tour.stops[stopIndex];
     const previous = stopIndex ? tour.stops[stopIndex - 1].transforms : [Mat4.identity(), Mat4.identity()];
-    const local = time - stopIndex * 6;
     const transforms = viewers.map((_, i) => {
-        if (time >= tour.stops.length * 6) return interpolateMovieTransform(stop.transforms[i], Mat4.identity(), ease(time - tour.stops.length * 6));
-        if (local < 1) return interpolateMovieTransform(previous[i], stop.transforms[i], ease(local));
+        if (segment.kind === 'restore') return interpolateMovieTransform(stop.transforms[i], Mat4.identity(), ease(progress));
+        if (segment.kind === 'realign') return interpolateMovieTransform(previous[i], stop.transforms[i], ease(progress));
         return stop.transforms[i];
     });
     for (const saved of tour.representations) {
@@ -268,35 +354,40 @@ export function applyComparisonTour(viewers: [PluginUIContext, PluginUIContext],
         syncRenderBounds(saved.repr);
         saved.viewer.canvas3d?.update(saved.repr, true);
     }
-    const fly = motion === 'fly' && !stop.flyFallback;
-    const orbit: TourOrbitAxis = motion === 'fly' ? 'both' : motion;
+    const motions = segment.stop < 0 ? [] : timeline.motions[segment.stop];
     const flyLabels: [string, string] = [stop.label[0], stop.label[1]];
     let leg = '';
     viewers.forEach((viewer, i) => {
         let camera = tour.full[i];
-        if (time < tour.stops.length * 6) {
-            const near = fly ? stop.flyStart[i] : stop.focus[i];
-            const far = fly ? flyCamera(stop.flyStart[i], stop.tracks[i], 1).camera : stop.focus[i];
-            if (local >= 1 && local < 2) camera = lerpSnapshot(tour.full[i], near, ease(local - 1));
-            else if (local >= 2 && local < 5) {
-                if (fly) {
-                    const sample = flyCamera(stop.flyStart[i], stop.tracks[i], (local - 2) / 3);
-                    camera = sample.camera;
-                    flyLabels[i] = flyAxisLabel(stop.tracks[i], sample.fraction);
-                    leg = sample.leg;
-                } else camera = tourOrbitSnapshot(stop.focus[i], orbit, (local - 2) / 3);
-            } else if (local >= 5) camera = lerpSnapshot(far, tour.full[i], ease(local - 5));
+        switch (segment.kind) {
+            case 'zoom-in': camera = lerpSnapshot(tour.full[i], motionStart(stop, motions[0], i), ease(progress)); break;
+            case 'pause': camera = stop.focus[i]; break;
+            case 'horizontal':
+            case 'vertical': camera = orbitSnapshot(stop.focus[i], segment.kind, ease(progress)); break;
+            case 'move': {
+                const next = timeline.segments[timeline.segments.indexOf(segment) + 1].kind;
+                const before = timeline.segments[timeline.segments.indexOf(segment) - 1].kind;
+                camera = lerpSnapshot(motionEnd(stop, before, i), motionStart(stop, next, i), ease(progress));
+                break;
+            }
+            case 'fly': {
+                const sample = flyCamera(stop.flyStart[i], stop.tracks[i], progress);
+                camera = sample.camera;
+                flyLabels[i] = flyAxisLabel(stop.tracks[i], sample.fraction);
+                leg = sample.leg;
+                break;
+            }
+            case 'zoom-out': camera = lerpSnapshot(motionEnd(stop, motions[motions.length - 1], i), tour.full[i], ease(progress)); break;
         }
         viewer.canvas3d?.camera.setState(camera, 0);
         viewer.canvas3d?.requestDraw();
     });
-    if (time >= tour.stops.length * 6) return ['Full extent', 'Restoring alignment'];
-    if (fly && local >= 2 && local < 5) {
+    if (segment.kind === 'restore') return ['Full extent', 'Restoring alignment'];
+    if (segment.kind === 'fly') {
         if (leg === 'turn') return [flyLabels[0], `Turning: ${flyLabels[1]}`];
         return [flyLabels[0], `Tracking: ${flyLabels[1]}${leg === 'back' ? ' (return)' : ''}`];
     }
-    const stage = local < 1 ? 'Realigning' : local < 2 ? 'Zooming in' : local < 5 ? 'Orbiting' : 'Zooming out';
-    return [stop.label[0], `${stage}: ${stop.label[1]}`];
+    return [stop.label[0], `${STAGE_LABELS[segment.kind]}: ${stop.label[1]}`];
 }
 
 export function restoreComparisonTour(viewers: [PluginUIContext, PluginUIContext], tour: PreparedTour): void {

@@ -43,7 +43,7 @@ import { parseDictionaryFileContent } from './utils/dictionary';
 import { useSubunitState } from './hooks/useSubunitState';
 import { allowedRepresentationTypes, AllowedRepresentationType } from './types/ribocode';
 import GeneralControls from './components/GeneralControls';
-import ComparisonMovie from './components/ComparisonMovie';
+import ComparisonTour from './components/ComparisonTour';
 import { ViewerState } from './components/RibocodeViewer';
 import { useMolstarViewer } from './hooks/useMolstarViewer';
 import { loadMoleculeFileToViewer } from 'molstar/lib/extensions/ribocode/structure';
@@ -1097,6 +1097,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [syncEnabled, setSyncEnabled] = useState(false);
     const [isRestoringSessionCameras, setIsRestoringSessionCameras] = useState(false);
     const [isComparisonMovieRunning, setIsComparisonMovieRunning] = useState(false);
+    const [isMovieOpen, setIsMovieOpen] = useState(false);
     const [showUniprotAccessionInChainLabelsA, setShowUniprotAccessionInChainLabelsA] = useState(true);
     const [showUniprotAccessionInChainLabelsB, setShowUniprotAccessionInChainLabelsB] = useState(true);
     const [selectionDisplayByMode, setSelectionDisplayByMode] = useState<SelectionDisplayByMode>({
@@ -9043,21 +9044,23 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         subunitRealignmentExists={subunitRealignmentExists}
                         canRealignToSubunits={canRealignToSubunits}
                         handleRealignToSubunits={handleRealignToSubunits}
+                        movieOpen={isMovieOpen}
+                        movieRunning={isComparisonMovieRunning}
+                        onToggleMovie={() => setIsMovieOpen(open => !open)}
                     />
-                    <ComparisonMovie
+                    {isMovieOpen && <ComparisonTour
                         viewerA={viewerA.ref.current}
                         viewerB={viewerB.ref.current}
-                        chainA={selectedChainIdAlignedTo}
-                        chainB={selectedChainIdAligned}
                         datasetNames={[
                             viewerA.moleculeAlignedTo?.label ?? viewerB.moleculeAlignedTo?.label ?? '',
                             viewerB.moleculeAligned?.label ?? viewerA.moleculeAligned?.label ?? '',
                         ]}
-                        referenceSelections={alignedToSelections.slots}
-                        movingSelections={alignedSelections.slots}
-                        structureRefs={[[structureRefAAlignedTo, structureRefAAligned], [structureRefBAlignedTo, structureRefBAligned]]}
+                        reference={alignedToSelections.slots}
+                        moving={alignedSelections.slots}
+                        refs={[[structureRefAAlignedTo, structureRefAAligned], [structureRefBAlignedTo, structureRefBAligned]]}
+                        disabled={false}
                         onRunningChange={setIsComparisonMovieRunning}
-                    />
+                    />}
                     {experimentalMultiChain && (
                         <section aria-label="Experimental multi-chain alignment report" role="status">
                             <h3>Experimental multi-chain alignment</h3>

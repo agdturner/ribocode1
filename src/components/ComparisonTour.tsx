@@ -2,8 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { download } from 'molstar/lib/mol-util/download';
 import type { ChainSelection } from '../hooks/useChainSelections';
-import { nextFrame, renderComparisonMovie } from '../utils/comparisonMovie';
-import { applyComparisonTour, prepareComparisonTour, restoreComparisonTour, selectedTourStops, type TourStopInput, type TourOrbitAxis } from '../utils/comparisonTour';
+import { MOVIE_FPS, nextFrame, renderComparisonMovie } from '../utils/comparisonMovie';
+import {
+    applyComparisonTour, buildTourTimeline, DEFAULT_TOUR_STOP_SECONDS, prepareComparisonTour, restoreComparisonTour, selectedTourStops,
+    TOUR_MOTIONS, TOUR_PAUSE_SECONDS, TOUR_STOP_SECONDS, tourSeconds, type TourMotion, type TourStopInput, type TourStopPlan,
+} from '../utils/comparisonTour';
+
+const MOTION_LABELS: Record<TourMotion, string> = { horizontal: 'Orbit horizontal', vertical: 'Orbit vertical', fly: 'Fly along axis' };
+const SPEED_LABELS: Record<number, string> = { 24: 'fast', 48: 'normal', 96: 'long' };
+const defaultPlan = (): TourStopPlan => ({ motions: [...TOUR_MOTIONS], seconds: DEFAULT_TOUR_STOP_SECONDS });
 
 interface Props {
     viewerA: PluginUIContext | null;
@@ -12,14 +19,12 @@ interface Props {
     datasetNames: [string, string];
     reference: ChainSelection[];
     moving: ChainSelection[];
-    disabled: boolean;
+    disabled?: boolean;
     onRunningChange: (running: boolean) => void;
 }
 
-export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, disabled, onRunningChange }: Props) {
-    const [style, setStyle] = useState<'orbit' | 'fly'>('orbit');
-    const [axis, setAxis] = useState<TourOrbitAxis>('both');
-    const [seconds, setSeconds] = useState(48);
+export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, disabled = false, onRunningChange }: Props) {
+    const [plans, setPlans] = useState<TourStopPlan[]>([]);
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState('');
     const [error, setError] = useState('');
@@ -36,6 +41,16 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
     } catch (err) {
         selectionError = err instanceof Error ? err.message : String(err);
     }
+    const stopPlans = stops.map((_, index) => plans[index] ?? defaultPlan());
+    const totalSeconds = tourSeconds(stopPlans);
+    const updatePlan = (index: number, change: Partial<TourStopPlan>) => setPlans(() => {
+        const next = [...stopPlans];
+        next[index] = { ...next[index], ...change };
+        return next;
+    });
+    const toggleMotion = (index: number, motion: TourMotion, checked: boolean) => updatePlan(index, {
+        motions: checked ? [...stopPlans[index].motions, motion] : stopPlans[index].motions.filter(m => m !== motion),
+    });
 
     async function run(exportMovie: boolean) {
         if (disabled || !viewerA?.canvas3d || !viewerB?.canvas3d || controller.current) return;
@@ -67,13 +82,14 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
             await nextFrame();
             if (abort.signal.aborted) throw new DOMException('Movie cancelled.', 'AbortError');
             tour = prepareComparisonTour(viewers, structureRefs, stops, initialCameras);
-            setReports(tour.stops.map(stop => `${stop.label[0]} / ${stop.label[1]}: ${stop.report}${style === 'fly' && stop.flyFallback ? `; ${stop.flyFallback}` : ''}`));
             const prepared = tour;
-            const motion = style === 'fly' ? 'fly' : axis;
-            const apply = (phase: number) => applyComparisonTour(viewers, prepared, motion, phase);
+            const timeline = buildTourTimeline(prepared, stopPlans);
+            const seconds = timeline.seconds;
+            setReports(tour.stops.map((stop, index) => `${stop.label[0]} / ${stop.label[1]}: ${stop.report}${timeline.notes[index] ? `; ${timeline.notes[index]}` : ''}`));
+            const apply = (phase: number) => applyComparisonTour(viewers, prepared, timeline, phase);
             if (exportMovie) {
-                const blob = await renderComparisonMovie(viewers, tour.original, 'horizontal', seconds, abort.signal,
-                    (done, total) => setStatus(`Rendering frame ${done} of ${total}...`), ['', ''], datasetNames, apply);
+                const blob = await renderComparisonMovie(viewers, seconds, abort.signal,
+                    (done, total) => setStatus(`Rendering frame ${done} of ${total}...`), datasetNames, apply);
                 if (!abort.signal.aborted) {
                     download(blob, 'ribocode-residue-tour.mp4');
                     setStatus('Movie rendered. Your download should start shortly.');
@@ -112,30 +128,27 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
         }
     }
 
-    return <section aria-label="Residue tour">
-        <h3>Residue tour (experimental)</h3>
-        <p>Uses the currently selected residues in corresponding selection slots, in order. Each stop realigns the Aligned dataset. Movement changes the alignment, not molecular shape. Atoms are paired by order as in Align Residues, not by biological correspondence. Fly along axis tracks a straight line through the selected residues from the side, turns 180° at the far end and flies back; selections without a clear long axis orbit instead.</p>
-        {selectionError ? <p role="status">{selectionError}</p> : <ol aria-label="Movie stops">{stops.map((stop, index) => <li key={index}>
-            {stop.reference.chainId} ({stop.reference.residueIds.length} residues) / {stop.moving.chainId} ({stop.moving.residueIds.length} residues)
-        </li>)}</ol>}
-        <label>Tour style{' '}
-            <select value={style} disabled={busy || disabled} onChange={event => setStyle(event.target.value as 'orbit' | 'fly')}>
-                <option value="orbit">Orbit</option>
-                <option value="fly">Fly along axis</option>
-            </select>
-        </label>{' '}
-        <label>Tour orbit direction{' '}
-            <select value={axis} disabled={busy || disabled || style === 'fly'} onChange={event => setAxis(event.target.value as TourOrbitAxis)}>
-                <option value="both">Horizontal and vertical</option>
-                <option value="horizontal">Horizontal</option>
-                <option value="vertical">Vertical</option>
-            </select>
-        </label>{' '}
-        <label>Tour duration (seconds){' '}
-            <select value={seconds} disabled={busy} onChange={event => setSeconds(Number(event.target.value))}>
-                <option value={24}>24 (fast)</option><option value={48}>48 (normal)</option><option value={96}>96 (long)</option>
-            </select>
-        </label>{' '}
+    return <section aria-label="Residue tour movie">
+        <h3>Residue tour movie (experimental)</h3>
+        <p>Visits the currently selected residues in corresponding selection slots, in order. Each stop realigns the Aligned dataset, zooms in, runs the ticked motions (orbit horizontal, orbit vertical, then fly along axis) and zooms out; a stop with no motions ticked pauses for {TOUR_PAUSE_SECONDS} seconds. Movement changes the alignment, not molecular shape. Atoms are paired by order as in Align Residues, not by biological correspondence. Export is a 720 × 392 MP4 at {MOVIE_FPS} fps.</p>
+        {selectionError ? <p role="status">{selectionError}</p> : <ol aria-label="Movie stops">{stops.map((stop, index) => {
+            const plan = stopPlans[index];
+            const name = `Stop ${index + 1}`;
+            return <li key={index}>
+                {stop.reference.chainId} ({stop.reference.residueIds.length} residues) / {stop.moving.chainId} ({stop.moving.residueIds.length} residues){' '}
+                {TOUR_MOTIONS.map(motion => <label key={motion} title={`${MOTION_LABELS[motion]} at this stop.`}>
+                    <input type="checkbox" aria-label={`${name}: ${MOTION_LABELS[motion]}`} checked={plan.motions.includes(motion)} disabled={busy}
+                        onChange={event => toggleMotion(index, motion, event.target.checked)} /> {MOTION_LABELS[motion]}{' '}
+                </label>)}
+                <label title={plan.motions.length ? 'Time spent at this stop.' : `Stops with no motions pause for ${TOUR_PAUSE_SECONDS} seconds.`}>Duration{' '}
+                    <select aria-label={`${name} duration (seconds)`} value={plan.seconds} disabled={busy || !plan.motions.length}
+                        onChange={event => updatePlan(index, { seconds: Number(event.target.value) })}>
+                        {TOUR_STOP_SECONDS.map(value => <option key={value} value={value}>{value} ({SPEED_LABELS[value]})</option>)}
+                    </select>
+                </label>
+            </li>;
+        })}</ol>}
+        {!selectionError && stops.length > 0 && <p>Total duration: {totalSeconds} seconds, including {tourSeconds([])} seconds to restore the initial view.</p>}
         <button type="button" disabled={disabled || busy || !stops.length || !viewerA || !viewerB} onClick={() => void run(false)}>Preview residue tour</button>{' '}
         <button type="button" disabled={disabled || busy || !stops.length || !viewerA || !viewerB} onClick={() => void run(true)}>Export residue tour MP4</button>
         {reports.length > 0 && <ul aria-label="Residue tour alignment reports">{reports.map((report, index) => <li key={index}>{report}</li>)}</ul>}

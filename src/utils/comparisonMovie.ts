@@ -6,6 +6,7 @@ import type { H264MP4Encoder } from 'h264-mp4-encoder';
 import encoderUrl from 'h264-mp4-encoder/embuild/dist/h264-mp4-encoder.web.js?url';
 
 export type OrbitAxis = 'horizontal' | 'vertical';
+export const MOVIE_FPS = 12;
 
 export function orbitSnapshot(snapshot: Camera.Snapshot, axis: OrbitAxis, phase: number): Camera.Snapshot {
     const direction = Vec3.sub(Vec3(), snapshot.position, snapshot.target);
@@ -50,15 +51,6 @@ export function nextFrame(): Promise<number> {
     return new Promise(resolve => requestAnimationFrame(resolve));
 }
 
-export function applyOrbit(viewers: [PluginUIContext, PluginUIContext], snapshots: [Camera.Snapshot, Camera.Snapshot], axis: OrbitAxis, phase: number) {
-    viewers.forEach((viewer, i) => {
-        const canvas = viewer.canvas3d;
-        if (!canvas) throw new Error('A viewer is no longer available.');
-        canvas.camera.setState(orbitSnapshot(snapshots[i], axis, phase), 0);
-        canvas.requestDraw();
-    });
-}
-
 export function movieHeader(datasetName: string | undefined, role: string, detail: string): string {
     const name = datasetName?.trim() || role;
     return detail ? `${name}: ${detail}` : name;
@@ -66,19 +58,16 @@ export function movieHeader(datasetName: string | undefined, role: string, detai
 
 export async function renderComparisonMovie(
     viewers: [PluginUIContext, PluginUIContext],
-    snapshots: [Camera.Snapshot, Camera.Snapshot],
-    axis: OrbitAxis,
     seconds: number,
     signal: AbortSignal,
     onProgress: (completed: number, total: number) => void,
-    chains: [string, string],
     datasetNames: [string, string],
-    applyFrame?: (phase: number) => [string, string],
+    applyFrame: (phase: number) => [string, string],
 ): Promise<Blob> {
-    const fps = 12;
+    const fps = MOVIE_FPS;
     const size = 360;
     const header = 32;
-    const frameCount = seconds * fps;
+    const frameCount = Math.round(seconds * fps);
     const passes = viewers.map(viewer => {
         const pass = viewer.helpers.viewportScreenshot?.imagePass;
         if (!pass) throw new Error('A viewer does not support image export.');
@@ -108,8 +97,7 @@ export async function renderComparisonMovie(
         await Promise.all(passes.map(pass => pass.updateBackground()));
         for (let frame = 0; frame < frameCount; frame++) {
             if (signal.aborted) throw new DOMException('Movie cancelled.', 'AbortError');
-            const labels = applyFrame ? applyFrame(frame / frameCount) : chains;
-            if (!applyFrame) applyOrbit(viewers, snapshots, axis, frame / frameCount);
+            const labels = applyFrame(frame / frameCount);
             const left = await passes[0].getImageData(SyncRuntimeContext, size, size);
             const right = await passes[1].getImageData(SyncRuntimeContext, size, size);
             context.fillStyle = '#202020';
