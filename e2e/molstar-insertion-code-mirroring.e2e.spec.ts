@@ -3,8 +3,8 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT.
  * @author Copilot, Andy Turner
- * @version 1.3.0
- * @lastModified 2026-11-26
+ * @version 1.3.1
+ * @lastModified 2026-12-08
  */
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -101,10 +101,28 @@ test('additional slot preserves distinct insertion codes and Mol* markers', asyn
   const inspect = left.locator(`#${prefix}-inspect-residue4-btn`);
   await inspect.click();
   await expect(inspect).toHaveAttribute('aria-pressed', 'true');
+  const firstInspect = left.locator(`#${prefix}-inspect-residue-btn`);
+  await expect(firstInspect).toHaveAttribute('aria-pressed', 'false');
+  const focusDetails = left.getByTestId('viewer-column-A-advanced-molstar-controls-panel')
+    .locator('button[title="Click to Center Camera"]');
+  await expect(focusDetails).toHaveText(/GLY 1.*A.*\[\+ 1 other Residue\]/);
+  const originalDetails = await focusDetails.textContent();
+  await firstSlotSelect.selectOption(['1']);
+  await firstInspect.click();
+  await expect(firstInspect).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspect).toHaveAttribute('aria-pressed', 'true');
+  await expect(focusDetails).not.toHaveText(originalDetails!);
+  await firstInspect.click();
+  await expect(firstInspect).toHaveAttribute('aria-pressed', 'false');
+  await expect(inspect).toHaveAttribute('aria-pressed', 'true');
+  await expect(focusDetails).toHaveText(originalDetails!);
+  await firstSlotSelect.selectOption([]);
   await left.locator(`#${prefix}-move-chain4-up-btn`).click();
   await expect(left.locator(`#${prefix}-selected-chain3-label`)).toContainText('A');
   const movedSelect = left.locator(`#${prefix}-residue3-select`);
   if (!await movedSelect.isVisible()) await left.locator(`#${prefix}-residue3-controls-toggle-btn`).click();
+  await expect(left.locator(`#${prefix}-inspect-residue3-btn`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspect).toHaveAttribute('aria-pressed', 'false');
   await expect(movedSelect.locator('option:checked')).toHaveText(['GLY 1 [auth 194]', 'SER 3B [auth 194]']);
   await expect(sequence.locator('[data-seqid="0"]').filter({ hasText: 'G' })).toHaveClass(/msp-sequence-residue-selected/);
   await expect(sequence.locator('[data-seqid="2"]').filter({ hasText: 'S' })).toHaveClass(/msp-sequence-residue-selected/);
@@ -116,6 +134,7 @@ test('additional slot preserves distinct insertion codes and Mol* markers', asyn
   expect(sessionPath).toBeTruthy();
   const saved = JSON.parse(await readFile(sessionPath!, 'utf8'));
   expect(saved.uiState.inspectByViewer.viewerA.alignedTo.residueChainId).toBe('A');
+  expect(saved.uiState.inspectByViewer.viewerA.alignedTo.residueSelections).toEqual([{ index: 2, chainId: 'A' }]);
   await page.reload();
   await page.locator('#session-menu-file-input-all').setInputFiles(sessionPath!);
   await expect(left.getByRole('button', { name: /Hide insertions/i })).toBeVisible({ timeout: 90000 });

@@ -124,6 +124,9 @@ The UI layout is as follows:
         - For subunit selection, zoom, highlight and inspection via:
           - `Select`
           - `Zoom` `Highlight` `Inspect`
+            - Each selection's `Inspect` control is independent: several selections can be on together, and turning one off keeps the others inspected.
+            - Inspection details combine active selections from AlignedTo in the left viewer and Aligned in the right viewer. Mol* cannot show native inspection for both structures simultaneously in one viewer.
+            - The Inspect button above the selections turns all selections with selected residues on, or turns them all off when all are on. Inspection state follows reordered selections and is restored when loading a saved session.
       - `Chain Controls`
         - Hidden by default.
         - `Zoom` `Highlight` `Inspect`
@@ -452,11 +455,11 @@ The `Session` > `Save All` saves all the data and all the UI state into a single
 
 ## Comparison Movies (experimental)
 
-These experimental controls make a synchronized side-by-side movie of the two datasets that visits the selected residues. Open them with the `Movie` button next to `Align Residues`; it is enabled once residues are selected, and clicking it again closes the panel. While a movie previews or exports, other controls are blocked; use `Stop` to cancel. Exported files are saved by the browser as downloads.
+These experimental controls make a synchronized side-by-side movie of the two datasets that visits the selected residues. Open them with the `Movie` button next to `Align Residues`; it is enabled once residues are selected, and clicking it again closes the panel. While a movie previews or exports, other controls are blocked. During preview, use `Pause` to hold the current view, `Play` to resume, or `Stop` to end the preview and restore the original views. During export, `Cancel export` stops rendering and restores the views without downloading a partial movie. Exported files are saved by the browser as downloads.
 
 ### Residue tour
 
-Select chains and residues in both datasets first. The tour uses the current selections automatically, pairing the same selection slot on each side and visiting occupied slots in order; the planned stops are listed in the `Residue tour movie (experimental)` panel. Change the selection order in the existing selection controls. Each occupied slot must have a chain and selected residues in both datasets; incomplete pairs are reported rather than skipped.
+Select chains and residues in both datasets first. The tour uses the current selections automatically, pairing the same selection slot on each side and visiting occupied slots in order; the planned stops are listed in the `Tour selected` panel. Change the selection order in the existing selection controls. Each occupied slot must have a chain and selected residues in both datasets; incomplete pairs are reported rather than skipped.
 
 Each stop in the list has its own motion checkboxes, `Orbit horizontal`, `Orbit vertical` and `Fly along axis` (all ticked by default), and its own duration: 24 seconds (fast), 48 seconds (normal, the default) or 96 seconds (long). Ticked motions run in that order. A stop with no motions ticked realigns, zooms in, pauses and zooms out over a fixed 8 seconds, so its duration is disabled. The panel shows the total duration, including 4 seconds at the end to restore the initial view. These settings are kept when the panel is closed and reopened, and are saved with the session (`Save` and `Save All`), together with whether the panel is open. Loading a session without movie settings resets them to the defaults. Settings belong to stop positions, so if the selection slots change, each stop keeps the settings of its position in the list. Use `Preview residue tour` or `Export residue tour MP4` (saved as `ribocode-residue-tour.mp4`). During a preview the status shows the current stage and residues.
 

@@ -4,8 +4,8 @@
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
  * 
  * @author Copilot, Andy Turner
- * @version 1.0.1
- * @lastModified 2026-06-11
+ * @version 1.0.2
+ * @lastModified 2026-12-08
  * @see https://github.com/ribocode-slola/ribocode1 
  */
 import React from 'react';
@@ -16,6 +16,8 @@ import { vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { PluginCommands } from 'molstar/lib/mol-plugin/commands';
 import { alignDatasetUsingChains } from 'molstar/lib/extensions/ribocode/utils/geometry';
 import { Vec3 } from 'molstar/lib/mol-math/linear-algebra';
+import { Structure, StructureElement, Unit } from 'molstar/lib/mol-model/structure';
+import { SortedArray } from 'molstar/lib/mol-data/int';
 
 vi.mock('./hooks/useSessionLoadModal', () => ({
   useSessionLoadModal: vi.fn((onSessionLoaded: any) => {
@@ -184,7 +186,8 @@ vi.mock('./hooks/useUpdateChainInfo', () => ({
     const { useEffect } = require('react');
     useEffect(() => {
       if (!pluginRef?.current) return;
-      setChainInfo({ chainLabels: new Map([['A', 'Chain A'], ['B', 'Chain B']]) });
+      const chainIds: string[] = (globalThis as any).__mockChainIds ?? ['A', 'B'];
+      setChainInfo({ chainLabels: new Map(chainIds.map(id => [id, `Chain ${id}`])) });
       setSubunitToChainIds(new Map([
         ['All', new Set(['A', 'B'])],
         ['Large', new Set(['A'])],
@@ -312,6 +315,7 @@ vi.mock('./components/MolstarContainer', () => {
     return {
       managers: {
         structure: {
+          focus: { setFromLoci: vi.fn(), clear: vi.fn() },
           hierarchy: {
             current: {
               structures: [
@@ -751,6 +755,7 @@ describe('App integration: AlignedTo and Aligned loading', () => {
 
   afterEach(() => {
     cleanup();
+    delete (globalThis as any).__mockChainIds;
   });
 
 
@@ -1109,8 +1114,8 @@ describe('App integration: AlignedTo and Aligned loading', () => {
     fireEvent.click(alignedToFirstChainRow as HTMLTableRowElement);
     fireEvent.click(alignedFirstChainRow as HTMLTableRowElement);
 
-    const inspectResidues = vi.mocked(structureUtils.inspectLociOnResidues);
-    inspectResidues.mockClear();
+    const getResiduesLoci = vi.mocked(structureUtils.getResiduesLoci);
+    getResiduesLoci.mockClear();
 
     const pluginA = (globalThis as any).__mockPluginA;
     const pluginB = (globalThis as any).__mockPluginB;
@@ -1137,18 +1142,125 @@ describe('App integration: AlignedTo and Aligned loading', () => {
     expect(inspectBAligned).not.toBeDisabled();
     fireEvent.click(inspectBAligned!);
 
-    expect(inspectResidues).toHaveBeenCalled();
-    expect(inspectResidues.mock.calls.some(args => args[5] === pluginA)).toBe(false);
+    expect(getResiduesLoci).toHaveBeenCalled();
+    expect(getResiduesLoci.mock.calls.some(args => args[0] === pluginA)).toBe(false);
 
-    inspectResidues.mockClear();
+    getResiduesLoci.mockClear();
 
     const inspectAAlignedTo = document.getElementById('viewer-column-A-alignedto-inspect-residue-btn') as HTMLButtonElement | null;
     expect(inspectAAlignedTo).toBeInTheDocument();
     expect(inspectAAlignedTo).not.toBeDisabled();
     fireEvent.click(inspectAAlignedTo!);
 
-    expect(inspectResidues).toHaveBeenCalled();
-    expect(inspectResidues.mock.calls.some(args => args[5] === pluginB)).toBe(false);
+    expect(getResiduesLoci).toHaveBeenCalled();
+    expect(getResiduesLoci.mock.calls.some(args => args[0] === pluginB && args[1] === 'mock-ref-0')).toBe(false);
+  });
+
+  it.each([
+    ['A', 'alignedto', 'mock-ref-0'],
+    ['B', 'aligned', 'mock-ref-1'],
+  ])('keeps %s selection Inspect controls independent and focuses their union', async (viewer, dataset, structureRef) => {
+    (globalThis as any).__mockChainIds = ['A', 'B', 'C', 'D'];
+    render(<App />);
+    await screen.findByRole('banner');
+    const onSessionLoaded = (globalThis as any).__onSessionLoaded;
+    const session = {
+      viewerA: { moleculeAlignedTo: { filename: '4ug0.cif' }, moleculeAligned: { filename: '6xu8.cif' } },
+      viewerB: { moleculeAlignedTo: { filename: '4ug0.cif' }, moleculeAligned: { filename: '6xu8.cif' } },
+      uiState: {
+        selections: {
+          alignedTo: { chainId: 'A', residueIds: ['10'], chainId2: 'B', residueIds2: ['20'], chainId3: 'C', residueIds3: ['20'], chainIdsExtra: ['D'], residueIdsExtra: [{ chainId: 'D', residueIds: ['10'] }] },
+          aligned: { chainId: 'A', residueIds: ['10'], chainId2: 'B', residueIds2: ['20'], chainId3: 'C', residueIds3: ['20'], chainIdsExtra: ['D'], residueIdsExtra: [{ chainId: 'D', residueIds: ['10'] }] },
+        },
+      },
+    };
+    await act(async () => onSessionLoaded(session, {
+      '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif'),
+    }));
+    for (const instance of (globalThis as any).__molstarViewerInstances) {
+      instance.setStructureRef('AlignedTo', 'mock-ref-0');
+      instance.setStructureRef('Aligned', 'mock-ref-1');
+    }
+    const prefix = `viewer-column-${viewer}-${dataset}`;
+    const click = (id: string) => {
+      const element = document.getElementById(id);
+      if (!element) throw new Error(`Missing test control: ${id}`);
+      fireEvent.click(element);
+    };
+    click(`viewer-column-${viewer}-select-zoom-controls-toggle-btn`);
+    click(`${prefix}-chain-controls-toggle-btn`);
+    for (const suffix of ['', '2', '3', '4']) {
+      click(`${prefix}-select-chain${suffix}-controls-toggle-btn`);
+      click(`${prefix}-residue${suffix}-controls-toggle-btn`);
+    }
+    const buttons = ['', '2', '3', '4'].map(suffix => document.getElementById(`${prefix}-inspect-residue${suffix}-btn`)!);
+    const focus = (globalThis as any)[`__mockPlugin${viewer}`].managers.structure.focus;
+    const oppositeFocus = (globalThis as any)[`__mockPlugin${viewer === 'A' ? 'B' : 'A'}`].managers.structure.focus;
+    focus.setFromLoci.mockClear();
+    oppositeFocus.setFromLoci.mockClear();
+    const units = ['A', 'B', 'C', 'D'].map((_, index) => ({ id: index + 1 } as Unit));
+    const structure = Structure.create([]);
+    Object.defineProperty(structure, 'unitMap', { value: new Map(units.map(unit => [unit.id, unit])) });
+    const mockLoci = vi.mocked(structureUtils.getResiduesLoci);
+    const original = mockLoci.getMockImplementation()!;
+    mockLoci.mockImplementation((_plugin, _ref, chainId, ids) =>
+      StructureElement.Loci(structure, [{
+        unit: units['ABCD'.indexOf(chainId)],
+        indices: SortedArray.ofSortedArray(ids.map(id => (id === '10' ? 0 : 1) as StructureElement.UnitIndex)),
+      }]));
+    try {
+      click(`${prefix}-inspect-chain2-btn`);
+      expect(buttons[0]).toHaveAttribute('aria-pressed', 'false');
+      expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
+      expect(document.getElementById(`${prefix}-inspect-chain2-btn`)).toHaveAttribute('aria-pressed', 'true');
+      expect(focus.setFromLoci.mock.lastCall[0].elements.map((element: StructureElement.Loci['elements'][number]) => element.unit.id)).toEqual([2]);
+      fireEvent.click(buttons[0]);
+      expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
+      expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
+      expect(StructureElement.Loci.size(focus.setFromLoci.mock.lastCall[0])).toBe(2);
+      fireEvent.click(buttons[1]);
+      expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
+      expect(buttons[1]).toHaveAttribute('aria-pressed', 'false');
+      expect(document.getElementById(`${prefix}-inspect-chain2-btn`)).toHaveAttribute('aria-pressed', 'false');
+      expect(focus.setFromLoci.mock.lastCall[0].elements.map((element: StructureElement.Loci['elements'][number]) => element.unit.id)).toEqual([1]);
+      fireEvent.click(buttons[2]);
+      fireEvent.click(buttons[3]);
+      expect(buttons[1]).toHaveAttribute('aria-pressed', 'false');
+      expect(buttons[2]).toHaveAttribute('aria-pressed', 'true');
+      expect(buttons[3]).toHaveAttribute('aria-pressed', 'true');
+      expect(oppositeFocus.setFromLoci).not.toHaveBeenCalled();
+      expect(mockLoci).toHaveBeenCalledWith(
+        (globalThis as any)[`__mockPlugin${viewer}`], structureRef, 'B', ['20'], { '20': '' });
+      const saved = (globalThis as any).__getSessionState();
+      const savedDataset = saved.uiState.inspectByViewer[`viewer${viewer}`][dataset === 'alignedto' ? 'alignedTo' : 'aligned'];
+      expect(savedDataset.residueSelections).toEqual([
+        { index: 0, chainId: 'A' }, { index: 2, chainId: 'C' }, { index: 3, chainId: 'D' },
+      ]);
+      click(`${prefix}-inspect-combined-selection-btn`);
+      for (const button of buttons) expect(button).toHaveAttribute('aria-pressed', 'true');
+      click(`${prefix}-inspect-combined-selection-btn`);
+      for (const button of buttons) expect(button).toHaveAttribute('aria-pressed', 'false');
+      expect(focus.clear).toHaveBeenCalled();
+      await act(async () => onSessionLoaded(saved, {
+        '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif'),
+      }));
+      await waitFor(() => {
+        expect((globalThis as any).__getSessionState().uiState.inspectByViewer[`viewer${viewer}`][dataset === 'alignedto' ? 'alignedTo' : 'aligned'].residueSelections).toEqual(savedDataset.residueSelections);
+      });
+      const datasetKey = dataset === 'alignedto' ? 'alignedTo' : 'aligned';
+      for (const key of ['viewerA', 'viewerB']) {
+        delete saved.uiState.inspectByViewer[key][datasetKey].residueSelections;
+        saved.uiState.inspectByViewer[key][datasetKey].residueChainId = 'B';
+      }
+      await act(async () => onSessionLoaded(saved, {
+        '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif'),
+      }));
+      await waitFor(() => {
+        expect((globalThis as any).__getSessionState().uiState.inspectByViewer[`viewer${viewer}`][datasetKey].residueSelections).toEqual([{ index: 1, chainId: 'B' }]);
+      });
+    } finally {
+      mockLoci.mockImplementation(original);
+    }
   });
 
   it('passes alignment data when loading Aligned (regression)', async () => {
@@ -1555,11 +1667,11 @@ describe('App integration: AlignedTo and Aligned loading', () => {
     });
     expect(restoredSession.uiState.inspectByViewer).toEqual({
       viewerA: {
-        alignedTo: { subunit: true, chain: true, residue: true },
+        alignedTo: { subunit: true, chain: true, residue: true, residueChainId: 'A', residueSelections: [{ index: 0, chainId: 'A' }] },
         aligned: { subunit: false, chain: true, residue: false },
       },
       viewerB: {
-        alignedTo: { subunit: true, chain: false, residue: true },
+        alignedTo: { subunit: true, chain: false, residue: true, residueChainId: 'A', residueSelections: [{ index: 0, chainId: 'A' }] },
         aligned: { subunit: true, chain: true, residue: false },
       },
     });

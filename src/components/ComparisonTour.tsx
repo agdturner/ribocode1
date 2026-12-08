@@ -31,8 +31,16 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
     const [status, setStatus] = useState('');
     const [error, setError] = useState('');
     const [reports, setReports] = useState<string[]>([]);
+    const [operation, setOperation] = useState<'preview' | 'export' | null>(null);
+    const [paused, setPaused] = useState(false);
+    const [cancelling, setCancelling] = useState(false);
     const controller = useRef<AbortController | null>(null);
-    useEffect(() => () => controller.current?.abort(), []);
+    const preview = useRef({ paused: false, elapsed: 0, startedAt: 0 });
+    const wakePreview = useRef<(() => void) | null>(null);
+    useEffect(() => () => {
+        controller.current?.abort();
+        wakePreview.current?.();
+    }, []);
     useEffect(() => {
         setReports([]);
     }, [refs[0][0], refs[0][1], refs[1][0], refs[1][1], reference, moving]);
@@ -54,6 +62,23 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
         motions: checked ? [...stopPlans[index].motions, motion] : stopPlans[index].motions.filter(m => m !== motion),
     });
 
+    function togglePause() {
+        const clock = preview.current;
+        clock.paused = !clock.paused;
+        if (!clock.paused) {
+            clock.startedAt = performance.now() - clock.elapsed;
+            wakePreview.current?.();
+        }
+        setPaused(clock.paused);
+    }
+
+    function cancel() {
+        controller.current?.abort();
+        wakePreview.current?.();
+        setCancelling(true);
+        setStatus(operation === 'export' ? 'Cancelling export...' : 'Stopping preview...');
+    }
+
     async function run(exportMovie: boolean) {
         if (disabled || !viewerA?.canvas3d || !viewerB?.canvas3d || controller.current) return;
         if (refs.some(pair => pair.some(ref => !ref))) {
@@ -73,6 +98,10 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
         ];
         const abort = new AbortController();
         controller.current = abort;
+        preview.current = { paused: false, elapsed: 0, startedAt: 0 };
+        setPaused(false);
+        setCancelling(false);
+        setOperation(exportMovie ? 'export' : 'preview');
         setBusy(true);
         setError('');
         setReports([]);
@@ -95,21 +124,29 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
                 if (!abort.signal.aborted) {
                     download(blob, 'ribocode-residue-tour.mp4');
                     setStatus('Movie rendered. Your download should start shortly.');
+                } else {
+                    setStatus('Export cancelled.');
                 }
             } else {
                 setStatus('Playing residue tour...');
-                const start = await nextFrame();
-                let elapsed = 0;
-                while (!abort.signal.aborted && elapsed < seconds * 1000) {
-                    const time = await nextFrame();
-                    elapsed = time - start;
-                    const labels = apply(Math.min(elapsed / (seconds * 1000), 1));
+                const clock = preview.current;
+                clock.startedAt = performance.now();
+                while (!abort.signal.aborted && clock.elapsed < seconds * 1000) {
+                    if (clock.paused) {
+                        await new Promise<void>(resolve => { wakePreview.current = resolve; });
+                        wakePreview.current = null;
+                        continue;
+                    }
+                    await nextFrame();
+                    if (abort.signal.aborted || clock.paused) continue;
+                    clock.elapsed = Math.max(0, performance.now() - clock.startedAt);
+                    const labels = apply(Math.min(clock.elapsed / (seconds * 1000), 1));
                     setStatus(`Tour: ${labels[0]} / ${labels[1]}`);
                 }
                 setStatus(abort.signal.aborted ? 'Preview stopped.' : 'Residue tour preview complete.');
             }
         } catch (err) {
-            if (err instanceof DOMException && err.name === 'AbortError') setStatus('Movie cancelled.');
+            if (err instanceof DOMException && err.name === 'AbortError') setStatus(exportMovie ? 'Export cancelled.' : 'Preview stopped.');
             else {
                 console.error('Residue tour failed:', err);
                 setError(err instanceof Error ? err.message : 'Residue tour failed.');
@@ -124,14 +161,18 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
                 setStatus('');
             } finally {
                 controller.current = null;
+                wakePreview.current = null;
+                setOperation(null);
+                setPaused(false);
+                setCancelling(false);
                 setBusy(false);
                 onRunningChange(false);
             }
         }
     }
 
-    return <section aria-label="Residue tour movie">
-        <h3>Residue tour movie (experimental)</h3>
+    return <section aria-label="Tour selected">
+        <h3>Tour selected</h3>
         <p>Visits the currently selected residues in corresponding selection slots, in order. Each stop realigns the Aligned dataset, zooms in, runs the ticked motions (orbit horizontal, orbit vertical, then fly along axis) and zooms out; a stop with no motions ticked pauses for {TOUR_PAUSE_SECONDS} seconds. Movement changes the alignment, not molecular shape. Atoms are paired by order as in Align Residues, not by biological correspondence. Export is a 720 × 392 MP4 at {MOVIE_FPS} fps.</p>
         {selectionError ? <p role="status">{selectionError}</p> : <ol aria-label="Movie stops">{stops.map((stop, index) => {
             const plan = stopPlans[index];
@@ -158,8 +199,9 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
         {error && <p role="alert">{error}</p>}
         {busy && <div style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.02)' }}>
             <div style={{ position: 'absolute', top: 8, left: '50%', width: 'min(90vw, 600px)', transform: 'translateX(-50%)', background: 'white', padding: 8 }}>
-                <button type="button" onClick={() => controller.current?.abort()}>Stop</button>{' '}
-                <span role="status">{status}</span>
+                {operation === 'preview' && <button type="button" disabled={cancelling} onClick={togglePause}>{paused ? 'Play' : 'Pause'}</button>}{' '}
+                <button type="button" disabled={cancelling} onClick={cancel}>{operation === 'export' ? 'Cancel export' : 'Stop'}</button>{' '}
+                <span role="status">{paused && !cancelling ? 'Paused. ' : ''}{status}</span>
             </div>
         </div>}
     </section>;

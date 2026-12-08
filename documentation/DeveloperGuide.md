@@ -17,6 +17,7 @@ Welcome to the Ribocode Developer Guide!
 - [Molstar](#molstar)
 - [UniProt Lookups and Chain Labels](#uniprot-lookups-and-chain-labels)
 - [Highlighting and Selection Colouring](#highlighting-and-selection-colouring)
+- [Inspection and Mol* Focus](#inspection-and-mol-focus)
 - [Documentation](#documentation)
   - [How to Generate Documentation](#how-to-generate-documentation)
   - [Configuration](#configuration)
@@ -455,6 +456,53 @@ When modifying highlight/colour behavior:
 - Prefer robust IDs and `data-testid` selectors for new controls.
 - Add both integration and E2E coverage, because highlight behavior can differ under mocked vs real browser rendering.
 - Commit authored documentation changes under `documentation/`; generated `docs/` output is ignored by Git.
+
+## Inspection and Mol* Focus
+
+Inspection is distinct from marker highlighting. Ribocode's inspection helpers
+use Mol*'s structure focus manager, which also drives the native focus controls,
+focus history and focus representation. In the currently pinned Mol* version,
+each viewer's focus manager has one `current` entry, containing a
+`StructureElement.Loci` for one structure. Setting another focus replaces that
+entry. Mol* can union loci from the same structure, but its `addFromLoci` does
+not combine loci from different structures. Focus history is not a substitute
+for simultaneous current inspection: it records previous entries and has a
+limited capacity.
+
+The independent-inspection issue
+([#205](https://github.com/ribocode-slola/ribocode1/issues/205)) arises in
+Ribocode as well as from this Mol* constraint. Previously, selection slots in
+the same viewer and dataset shared a residue-inspection boolean. The inspection
+effect cleared focus and applied active targets sequentially, so the last
+target could replace an earlier one.
+
+Inspection state now belongs to each selection in `useChainSelections`, so it
+moves with the selection and resets when its chain is replaced. Chain and
+residue Inspect buttons for the same slot share this state; different slots,
+including repeated chain IDs, do not. Dataset state is shared by the controls
+in both columns, while native focus is applied only in the dataset's designated
+viewer. The focus effect rebuilds the union of active same-structure loci after
+selection changes instead of individual toggle handlers clearing shared focus.
+Both session save paths store active slot indices and chain IDs in
+`inspectByViewer.*.*.residueSelections`. Loading validates those identities;
+older `residue` and `residueChainId` fields are supported as a fallback.
+
+The desired interaction is for each chain/residue selection and dataset to
+have independent inspection state, with multiple active selections retained
+when another is toggled off. A same-structure union can represent those active
+residues in native Mol* focus. Showing active AlignedTo and Aligned details
+simultaneously in each viewer would require additional Ribocode UI or a future
+Mol* capability; a custom summary alone would not reproduce all native focus
+interactions and visual behaviour. The agreed approach is to show AlignedTo in
+the left viewer and Aligned in the right viewer using their native focus
+controls, at the cost of not displaying both datasets' native details in each
+viewer. Reassess the constraint when updating the Mol* pin rather than assuming
+it is permanent.
+
+An implementation should preserve selection identity across slot reordering,
+apply visibility rules, handle insertion codes, and save and restore inspection
+state, including older sessions. Test actual focused loci and behaviour in both
+viewers with real structures as well as control state in integration tests.
 
 
 ## Documentation
