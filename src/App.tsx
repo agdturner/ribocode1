@@ -38,11 +38,12 @@ import { useChainSelections } from './hooks/useChainSelections';
 import type { ChainInfo } from './hooks/useChainState';
 import type { ResidueInfo } from './hooks/useResidueState';
 import { getAtomDataFromStructureUnits, summarizeAtomCloud } from './utils/data';
-import { applyStructureDimOverlay, clearRibocodeHalo, clearStructureHighlightOverpaint, excludeRibocodeHalo, getChainLoci, getResiduesLoci, getStructureRepresentations, highlightLociOnChain, highlightLociOnResidues, highlightLociOnSubunit, inspectLociOnChain, inspectLociOnResidues, inspectLociOnSubunit, isApplyingRibocodeSelection, restoreResidueLoci, serializeResidueLoci, withRibocodeSelection, type HighlightDisplayMode, type SerializableResidueLoci } from './utils/structure';
+import { applyStructureDimOverlay, updateStructureDimTransparency, clearRibocodeHalo, clearStructureHighlightOverpaint, excludeRibocodeHalo, getChainLoci, getResiduesLoci, getStructureRepresentations, highlightLociOnChain, highlightLociOnResidues, highlightLociOnSubunit, inspectLociOnChain, inspectLociOnResidues, inspectLociOnSubunit, isApplyingRibocodeSelection, restoreResidueLoci, serializeResidueLoci, withRibocodeSelection, type HighlightDisplayMode, type SerializableResidueLoci } from './utils/structure';
 import { parseDictionaryFileContent } from './utils/dictionary';
 import { useSubunitState } from './hooks/useSubunitState';
 import { allowedRepresentationTypes, AllowedRepresentationType } from './types/ribocode';
 import GeneralControls from './components/GeneralControls';
+import ComparisonMovie from './components/ComparisonMovie';
 import { ViewerState } from './components/RibocodeViewer';
 import { useMolstarViewer } from './hooks/useMolstarViewer';
 import { loadMoleculeFileToViewer } from 'molstar/lib/extensions/ribocode/structure';
@@ -55,6 +56,8 @@ import { ChainIdColorTheme, ChainIdColorThemeProvider } from 'molstar/lib/mol-th
 import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { AlignmentData } from 'molstar/lib/extensions/ribocode/types';
 import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms';
+import { StateSelection } from 'molstar/lib/mol-state';
+import { setStructureTransparency } from 'molstar/lib/mol-plugin-state/helpers/structure-transparency';
 import { Mat4, Vec3 } from 'molstar/lib/mol-math/linear-algebra';
 import { StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
 import { OrderedSet, SortedArray } from 'molstar/lib/mol-data/int';
@@ -1033,33 +1036,34 @@ export function buildDimExclusionLoci(config: {
     plugin: PluginUIContext;
     structureRef: string;
     colorMode: RepresentationColorMode;
-    chainId?: string;
-    residueIds?: string[];
-    residueInsCodes?: Record<string, string | undefined>;
-    subunitChainIds?: string[];
+    selections: {
+        chainId: string;
+        residueIds: string[];
+        residueInsCodes?: Record<string, string | undefined>;
+    }[];
 }, deps?: {
     getChainLociFn?: typeof getChainLoci;
     getResiduesLociFn?: typeof getResiduesLoci;
-}): any {
-    const uniqueResidueIds = Array.from(new Set((config.residueIds ?? []).filter(Boolean)));
+    unionLociFn?: typeof StructureElement.Loci.union;
+}): StructureElement.Loci | null {
     const getChainLociFn = deps?.getChainLociFn ?? getChainLoci;
     const getResiduesLociFn = deps?.getResiduesLociFn ?? getResiduesLoci;
+    const unionLociFn = deps?.unionLociFn ?? StructureElement.Loci.union;
+    let merged: StructureElement.Loci | null = null;
+    for (const selection of config.selections) {
+        if (!selection.chainId) continue;
+        const residueIds = Array.from(new Set(selection.residueIds.filter(Boolean)));
+        const loci = config.colorMode === 'chain'
+            ? getChainLociFn(config.plugin, config.structureRef, selection.chainId)
+            : residueIds.length > 0
+                ? getResiduesLociFn(config.plugin, config.structureRef, selection.chainId, residueIds, selection.residueInsCodes)
+                : null;
+        if (loci && !StructureElement.Loci.isEmpty(loci)) {
+            merged = merged ? unionLociFn(merged, loci) : loci;
+        }
+    }
 
-    if (config.colorMode === 'residue-type' && config.chainId && uniqueResidueIds.length > 0) {
-        const residueLoci = getResiduesLociFn(
-            config.plugin,
-            config.structureRef,
-            config.chainId,
-            uniqueResidueIds,
-            config.residueInsCodes
-        );
-        if (residueLoci) return residueLoci;
-    }
-    if (config.colorMode === 'chain' && config.chainId) {
-        const chainLoci = getChainLociFn(config.plugin, config.structureRef, config.chainId);
-        if (chainLoci) return chainLoci;
-    }
-    return null;
+    return merged;
 }
 
 const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
@@ -1092,11 +1096,12 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [viewerBReady, setViewerBReady] = useState(false);
     const [syncEnabled, setSyncEnabled] = useState(false);
     const [isRestoringSessionCameras, setIsRestoringSessionCameras] = useState(false);
+    const [isComparisonMovieRunning, setIsComparisonMovieRunning] = useState(false);
     const [showUniprotAccessionInChainLabelsA, setShowUniprotAccessionInChainLabelsA] = useState(true);
     const [showUniprotAccessionInChainLabelsB, setShowUniprotAccessionInChainLabelsB] = useState(true);
     const [selectionDisplayByMode, setSelectionDisplayByMode] = useState<SelectionDisplayByMode>({
-        AlignedTo: { mode: 'hybrid', dimUnselected: false, dimStrength: 0.45 },
-        Aligned: { mode: 'hybrid', dimUnselected: false, dimStrength: 0.45 },
+        AlignedTo: { mode: 'hybrid', dimUnselected: false, dimStrength: 0.05 },
+        Aligned: { mode: 'hybrid', dimUnselected: false, dimStrength: 0.05 },
     });
 
     const setSelectionDisplayModeFor = useCallback((modeKey: ColorThemeMode, mode: HighlightDisplayMode) => {
@@ -3162,6 +3167,81 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 viewerA: viewerA.ref.current?.canvas3d?.camera?.getSnapshot?.(),
                 viewerB: viewerB.ref.current?.canvas3d?.camera?.getSnapshot?.(),
             }),
+            getAlignedRepresentationTransforms: () => [viewerA.ref.current, viewerB.ref.current].map((plugin, index) => {
+                const ref = index === 0 ? molstarA.structureRefs[Aligned] : molstarB.structureRefs[Aligned];
+                const structure = plugin?.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === ref);
+                return structure?.components.flatMap(component => component.representations.flatMap(rep =>
+                    rep.cell.obj?.data.repr ? [Array.from(rep.cell.obj.data.repr.state.transform)] : [])) ?? [];
+            }),
+            /** Largest distance between Aligned render culling-bound centres and their drawn positions. */
+            getAlignedRenderBoundsError: () => Math.max(0, ...[viewerA.ref.current, viewerB.ref.current].flatMap((plugin, index) => {
+                const ref = index === 0 ? molstarA.structureRefs[Aligned] : molstarB.structureRefs[Aligned];
+                const structure = plugin?.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === ref);
+                return structure?.components.flatMap(component => component.representations.flatMap(rep =>
+                    (rep.cell.obj?.data.repr?.renderObjects ?? []).flatMap(object => {
+                        const values = object.values as any;
+                        if (!values.aTransform || !values.invariantBoundingSphere || values.instanceCount?.ref.value !== 1) return [];
+                        const expected = Vec3.transformMat4(Vec3(), values.invariantBoundingSphere.ref.value.center,
+                            Mat4.fromArray(Mat4(), values.aTransform.ref.value, 0));
+                        return [Vec3.distance(expected, values.boundingSphere.ref.value.center)];
+                    }))) ?? [];
+            })),
+            getChainOverpaintCounts: (viewerKey: ViewerKey, mode: typeof AlignedTo | typeof Aligned, chainId: string, residueIds?: string[]) => {
+                const plugin = viewerKey === A ? viewerA.ref.current : viewerB.ref.current;
+                const structureRef = (viewerKey === A ? molstarA : molstarB).structureRefs[mode];
+                if (!plugin || !structureRef) return null;
+                const structure = plugin.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === structureRef);
+                const chain = residueIds
+                    ? getResiduesLoci(plugin, structureRef, chainId, residueIds)
+                    : getChainLoci(plugin, structureRef, chainId);
+                const representation = structure?.components.flatMap(component => component.representations)[0];
+                if (!chain || !representation) return null;
+                const cells = plugin.state.data.select(StateSelection.Generators.ofTransformer(
+                    StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle,
+                    representation.cell.transform.ref
+                ).withTag('overpaint-controls'));
+                let painted = StructureElement.Loci.none(chain.structure);
+                for (const cell of cells) {
+                    for (const layer of cell.params?.values.layers ?? []) {
+                        const loci = StructureElement.Bundle.toLoci(layer.bundle, chain.structure.root);
+                        painted = layer.clear ? StructureElement.Loci.subtract(painted, loci) : StructureElement.Loci.union(painted, loci);
+                    }
+                }
+                return {
+                    total: StructureElement.Loci.size(chain),
+                    painted: StructureElement.Loci.size(StructureElement.Loci.intersect(chain, painted)),
+                };
+            },
+            getChainTransparency: (viewerKey: ViewerKey, mode: typeof AlignedTo | typeof Aligned, chainId: string, residueIds?: string[]) => {
+                const plugin = viewerKey === A ? viewerA.ref.current : viewerB.ref.current;
+                const structureRef = (viewerKey === A ? molstarA : molstarB).structureRefs[mode];
+                if (!plugin || !structureRef) return null;
+                const structure = plugin.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === structureRef);
+                const loci = residueIds
+                    ? getResiduesLoci(plugin, structureRef, chainId, residueIds)
+                    : getChainLoci(plugin, structureRef, chainId);
+                const representation = structure?.components.flatMap(component => component.representations)[0]?.cell.obj?.data.repr;
+                if (!loci || !representation) return null;
+                return {
+                    total: StructureElement.Loci.size(loci),
+                    layers: representation.state.transparency.layers
+                        .filter(layer => layer.loci.kind === 'element-loci')
+                        .map(layer => ({
+                            value: layer.value,
+                            count: StructureElement.Loci.size(StructureElement.Loci.intersect(loci, layer.loci as StructureElement.Loci)),
+                        }))
+                        .filter(layer => layer.count > 0),
+                };
+            },
+            setNativeChainTransparency: async (viewerKey: ViewerKey, mode: typeof AlignedTo | typeof Aligned, chainId: string, value: number) => {
+                const plugin = viewerKey === A ? viewerA.ref.current : viewerB.ref.current;
+                const structureRef = (viewerKey === A ? molstarA : molstarB).structureRefs[mode];
+                if (!plugin || !structureRef) throw new Error('Viewer or structure is unavailable.');
+                const structure = plugin.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === structureRef);
+                const loci = getChainLoci(plugin, structureRef, chainId);
+                if (!structure || !loci) throw new Error('Chain or structure is unavailable.');
+                await setStructureTransparency(plugin, structure.components, value, async () => loci);
+            },
             getExperimentalInitialAlignment: () => experimentalInitialAlignmentRef.current,
             getInitialAlignmentCoordinates: (viewerKey: ViewerKey, mode: typeof AlignedTo | typeof Aligned, chainId: string) => {
                 const plugin = viewerKey === B ? viewerB.ref.current : viewerA.ref.current;
@@ -3994,7 +4074,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     }, [viewerA.ref, viewerB.ref]);
 
     useEffect(() => {
-        if (!viewerAReady) return;
+        if (!viewerAReady || isComparisonMovieRunning) return;
         const plugin = viewerA.ref.current;
         const stateChanged = plugin?.canvas3d?.camera?.stateChanged;
         if (!stateChanged || typeof stateChanged.subscribe !== 'function') return;
@@ -4016,10 +4096,10 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             }
             subscription?.unsubscribe?.();
         };
-    }, [viewerAReady, syncClippingFromMolstarCameraEvent, viewerA.ref]);
+    }, [viewerAReady, isComparisonMovieRunning, syncClippingFromMolstarCameraEvent, viewerA.ref]);
 
     useEffect(() => {
-        if (!viewerBReady) return;
+        if (!viewerBReady || isComparisonMovieRunning) return;
         const plugin = viewerB.ref.current;
         const stateChanged = plugin?.canvas3d?.camera?.stateChanged;
         if (!stateChanged || typeof stateChanged.subscribe !== 'function') return;
@@ -4041,7 +4121,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             }
             subscription?.unsubscribe?.();
         };
-    }, [viewerBReady, syncClippingFromMolstarCameraEvent, viewerB.ref]);
+    }, [viewerBReady, isComparisonMovieRunning, syncClippingFromMolstarCameraEvent, viewerB.ref]);
 
     const toggleViewerAAlignedTo = {
         handleButtonClick: async () => {
@@ -5878,36 +5958,39 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             if (!plugin) return;
 
             clearRibocodeHalo(plugin, preserveNativeSelection);
+            const groupedConfigs = new Map<string, HighlightDatasetConfig[]>();
             for (const config of datasetConfigs) {
                 if (!config.structureRef) continue;
-                clearStructureHighlightOverpaint(plugin, config.structureRef);
+                const group = groupedConfigs.get(config.structureRef) ?? [];
+                group.push(config);
+                groupedConfigs.set(config.structureRef, group);
             }
 
-            for (const config of datasetConfigs) {
-                if (!config.structureRef) continue;
-
-                const uniqueSubunitChainIds = Array.from(new Set(config.subunitChainIds.filter(Boolean)));
-
-                // Dimming is tied to selected loci, not to whether highlight toggles are currently enabled.
-                if (config.displaySettings.dimUnselected) {
-                    const dimExclusionLoci = buildDimExclusionLoci({
+            for (const [structureRef, group] of groupedConfigs) {
+                const first = group[0];
+                clearStructureHighlightOverpaint(plugin, structureRef);
+                let dimExclusionLoci: StructureElement.Loci | null = null;
+                if (first.displaySettings.dimUnselected) {
+                    dimExclusionLoci = buildDimExclusionLoci({
                         plugin,
-                        structureRef: config.structureRef,
-                        colorMode: config.colorMode,
-                        chainId: config.chainId,
-                        residueIds: config.residueIds,
-                        residueInsCodes: config.residueInsCodes,
-                        subunitChainIds: config.subunitChainIds,
+                        structureRef,
+                        colorMode: first.colorMode,
+                        selections: group,
                     });
                     if (dimExclusionLoci) {
                         applyStructureDimOverlay(
                             plugin,
-                            config.structureRef,
-                            config.displaySettings.dimStrength,
+                            structureRef,
                             dimExclusionLoci
                         );
                     }
                 }
+                updateStructureDimTransparency(plugin, structureRef, first.displaySettings.dimStrength, dimExclusionLoci);
+            }
+
+            for (const config of datasetConfigs) {
+                if (!config.structureRef) continue;
+                const uniqueSubunitChainIds = Array.from(new Set(config.subunitChainIds.filter(Boolean)));
 
                 if (config.subunitOn && uniqueSubunitChainIds.length > 0) {
                     highlightLociOnSubunit(plugin, config.structureRef, uniqueSubunitChainIds, config.displaySettings.mode);
@@ -8742,7 +8825,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         viewerB={viewerB.ref.current}
                         activeViewer={activeViewer}
                         syncEnabled={syncEnabled}
-                        syncSuspend={isRestoringSessionCameras}
+                        syncSuspend={isRestoringSessionCameras || isComparisonMovieRunning}
                         setSyncEnabled={setSyncEnabled}
                         syncDisabled={!viewerA.isMoleculeAlignedLoaded || !viewerB.isMoleculeAlignedLoaded}
                         sessionMenu={(
@@ -8960,6 +9043,20 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         subunitRealignmentExists={subunitRealignmentExists}
                         canRealignToSubunits={canRealignToSubunits}
                         handleRealignToSubunits={handleRealignToSubunits}
+                    />
+                    <ComparisonMovie
+                        viewerA={viewerA.ref.current}
+                        viewerB={viewerB.ref.current}
+                        chainA={selectedChainIdAlignedTo}
+                        chainB={selectedChainIdAligned}
+                        datasetNames={[
+                            viewerA.moleculeAlignedTo?.label ?? viewerB.moleculeAlignedTo?.label ?? '',
+                            viewerB.moleculeAligned?.label ?? viewerA.moleculeAligned?.label ?? '',
+                        ]}
+                        referenceSelections={alignedToSelections.slots}
+                        movingSelections={alignedSelections.slots}
+                        structureRefs={[[structureRefAAlignedTo, structureRefAAligned], [structureRefBAlignedTo, structureRefBAligned]]}
+                        onRunningChange={setIsComparisonMovieRunning}
                     />
                     {experimentalMultiChain && (
                         <section aria-label="Experimental multi-chain alignment report" role="status">

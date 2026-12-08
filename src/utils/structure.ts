@@ -14,6 +14,10 @@ import { UnitIndex } from 'molstar/lib/mol-model/structure/structure/element/uti
 import { OrderedSet, SortedArray } from 'molstar/lib/mol-data/int';
 import { Color } from 'molstar/lib/mol-util/color';
 import { setStructureOverpaint, clearStructureOverpaint } from 'molstar/lib/mol-plugin-state/helpers/structure-overpaint';
+import { StateSelection } from 'molstar/lib/mol-state';
+import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms';
+import { PluginStateObject } from 'molstar/lib/mol-plugin-state/objects';
+import { Transparency } from 'molstar/lib/mol-theme/transparency';
 import { resolveChainIndices } from './chain';
 import { parseResidueSelectionId } from './residue';
 
@@ -23,6 +27,7 @@ const RESIDUE_HIGHLIGHT_COLOR = Color(0xE45756);
 const overpaintQueuesByPlugin = new WeakMap<PluginUIContext, Map<string, Promise<void>>>();
 const applyingSelectionByPlugin = new WeakSet<PluginUIContext>();
 const haloAdditionsByPlugin = new WeakMap<PluginUIContext, StructureElement.Loci[]>();
+const DIM_TRANSPARENCY_TAG = 'ribocode-dim-transparency';
 
 export function isApplyingRibocodeSelection(plugin: PluginUIContext): boolean {
     return applyingSelectionByPlugin.has(plugin);
@@ -70,12 +75,7 @@ export type HighlightDisplayMode = 'halo' | 'overlay' | 'hybrid';
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
-function getNeutralDimColor(strength: number): ReturnType<typeof Color> {
-    const t = clamp01(strength);
-    const channel = Math.round(0xD8 - (0x70 * t));
-    const hex = (channel << 16) | (channel << 8) | channel;
-    return Color(hex);
-}
+const DIM_COLOR = Color(0xa6a6a6);
 
 function enqueueOverpaintUpdate(
     plugin: PluginUIContext,
@@ -91,7 +91,7 @@ function enqueueOverpaintUpdate(
     const next = previous
         .catch(() => undefined)
         .then(task)
-        .catch(() => undefined);
+        .catch(error => console.error('[Ribocode] Failed to update selection display:', error));
     queues.set(structureRef, next);
 }
 
@@ -142,7 +142,6 @@ export function clearStructureHighlightOverpaint(
 export function applyStructureDimOverlay(
     plugin: PluginUIContext,
     structureRef: string,
-    strength: number,
     excludeLoci?: any
 ) {
     const components = getStructureComponentsByRef(plugin, structureRef);
@@ -152,15 +151,81 @@ export function applyStructureDimOverlay(
     )?.cell.obj?.data;
     if (!structureObj) return false;
 
-    const color = getNeutralDimColor(strength);
     const allLoci = Structure.toStructureElementLoci(structureObj as any);
     const dimLoci = excludeLoci && allLoci?.kind === 'element-loci' && excludeLoci.kind === 'element-loci'
         ? StructureElement.Loci.subtract(allLoci, excludeLoci)
         : allLoci;
     enqueueOverpaintUpdate(plugin, structureRef, () =>
-        setStructureOverpaint(plugin as any, components as any, color, async () => dimLoci as any)
+        setStructureOverpaint(plugin as any, components as any, DIM_COLOR, async () => dimLoci as any)
     );
     return true;
+}
+
+/**
+ * Apply a Ribocode-owned transparency transform without deleting Mol* transparency controls.
+ * Mol* applies representation-state transforms rather than composing them, so include
+ * the current non-Ribocode transparency in our transform and restore it on removal.
+ */
+export function updateStructureDimTransparency(
+    plugin: PluginUIContext,
+    structureRef: string,
+    opacity: number,
+    excludeLoci: StructureElement.Loci | null,
+) {
+    const components = getStructureComponentsByRef(plugin, structureRef);
+    const structure = plugin.managers.structure.hierarchy.current.structures.find(
+        s => s.cell.transform.ref === structureRef
+    )?.cell.obj?.data;
+    if (!components || !structure) return;
+    const allLoci = Structure.toStructureElementLoci(structure);
+    const dimLoci = excludeLoci ? StructureElement.Loci.subtract(allLoci, excludeLoci) : null;
+    enqueueOverpaintUpdate(plugin, structureRef, async () => {
+        const state = plugin.state.data;
+        const update = state.build();
+        const restore: Array<{
+            repr: NonNullable<(typeof components)[number]['representations'][number]['cell']['obj']>['data']['repr'];
+            transparency: Transparency;
+        }> = [];
+        for (const component of components) {
+            for (const representation of component.representations) {
+                const reprData = representation.cell.obj?.data;
+                if (!reprData) continue;
+                const repr = reprData.repr;
+                const cells = state.select(StateSelection.Generators.ofType(
+                    PluginStateObject.Molecule.Structure.Representation3DState,
+                    representation.cell.transform.ref
+                ));
+                const own = cells.find(cell => cell.transform.tags?.includes(DIM_TRANSPARENCY_TAG));
+                const other = cells.filter(cell => !cell.transform.tags?.includes(DIM_TRANSPARENCY_TAG) && cell.obj?.data.state.transparency);
+                const base = other.at(-1)?.obj?.data.state.transparency ?? Transparency.Empty;
+                if (!dimLoci || StructureElement.Loci.isEmpty(dimLoci)) {
+                    if (own) {
+                        update.delete(own.transform.ref);
+                        restore.push({ repr, transparency: base });
+                    }
+                    continue;
+                }
+                const source = reprData.sourceData;
+                const baseLayers = base.kind === 'element-loci'
+                    ? Transparency.remap(base, source).layers
+                    : [];
+                const added = StructureElement.Loci.remap(dimLoci, source);
+                const layers = [...baseLayers, { loci: added, value: 1 - clamp01(opacity) }];
+                const params = Transparency.toBundle(Transparency.merge({ kind: 'element-loci', layers }) as Transparency<StructureElement.Loci>);
+                if (own) update.to(own).update(params);
+                else update.to(representation.cell.transform.ref).apply(
+                    StateTransforms.Representation.TransparencyStructureRepresentation3DFromBundle,
+                    params,
+                    { tags: DIM_TRANSPARENCY_TAG }
+                );
+            }
+        }
+        await update.commit({ doNotUpdateCurrent: true });
+        for (const { repr, transparency } of restore) {
+            repr.setState({ transparency });
+            plugin.canvas3d?.update(repr);
+        }
+    });
 }
 
 function applyLociHighlightByMode(

@@ -61,6 +61,7 @@ vi.mock('./utils/structure', async (importOriginal) => ({
   focusLociOnSubunit: vi.fn(),
   clearStructureHighlightOverpaint: vi.fn(),
   applyStructureDimOverlay: vi.fn(),
+  updateStructureDimTransparency: vi.fn(),
   highlightLociOnChain: vi.fn(),
   highlightLociOnResidues: vi.fn(),
   highlightLociOnSubunit: vi.fn(),
@@ -1198,7 +1199,7 @@ describe('App integration: AlignedTo and Aligned loading', () => {
       expect((document.getElementById('viewer-column-A-alignedto-dim-unselected-strength') as HTMLInputElement).value).toBe('70');
       expect((document.getElementById('viewer-column-B-aligned-selection-display-mode') as HTMLSelectElement).value).toBe('hybrid');
       expect(document.getElementById('viewer-column-B-aligned-dim-unselected-toggle-btn')).toHaveAttribute('aria-pressed', 'false');
-      expect((document.getElementById('viewer-column-B-aligned-dim-unselected-strength') as HTMLInputElement).value).toBe('45');
+      expect((document.getElementById('viewer-column-B-aligned-dim-unselected-strength') as HTMLInputElement).value).toBe('5');
     });
     fireEvent.change(document.getElementById('viewer-column-A-alignedto-clip-near-number') as HTMLInputElement, { target: { value: '0.8' } });
     fireEvent.change(document.getElementById('viewer-column-A-alignedto-clip-far-number') as HTMLInputElement, { target: { value: '66' } });
@@ -1327,8 +1328,20 @@ describe('App integration: AlignedTo and Aligned loading', () => {
       aligned: {
         mode: 'hybrid',
         dimUnselected: false,
-        dimStrength: 0.45,
+        dimStrength: 0.05,
       },
+    });
+    fireEvent.change(document.getElementById('viewer-column-A-alignedto-dim-unselected-strength') as HTMLInputElement, { target: { value: '20' } });
+    const onSessionLoaded = (globalThis as any).__onSessionLoaded as (session: any, files: Record<string, File>) => Promise<void>;
+    await act(async () => {
+      await onSessionLoaded(session, {
+        '4ug0.cif': loadTestFile('4ug0.cif'),
+        '6xu8.cif': loadTestFile('6xu8.cif'),
+      });
+    });
+    await waitFor(() => {
+      expect((document.getElementById('viewer-column-A-alignedto-dim-unselected-strength') as HTMLInputElement).value).toBe('70');
+      expect(document.getElementById('viewer-column-A-alignedto-dim-unselected-toggle-btn')).toHaveAttribute('aria-pressed', 'true');
     });
   });
 

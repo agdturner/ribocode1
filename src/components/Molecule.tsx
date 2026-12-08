@@ -15,6 +15,7 @@ import { idSuffix as toggleVisibilityRepIdSuffix } from './buttons/Representatio
 import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { PluginCommands } from 'molstar/lib/mol-plugin/commands';
 import { allowedRepresentationTypes } from '../types/ribocode';
+import PercentInput from './PercentInput';
 
 const INTERNAL_RESIDUE_DEFAULT_THEMES = new Set([
     'AlignedTo-default-residue-colors',
@@ -59,7 +60,7 @@ const getRepresentationVisibilityTooltip = (
 
 const getRepresentationOpacityTooltip = (datasetName: string, typeName: string, isLoaded: boolean): string =>
     isLoaded
-        ? `Adjust opacity for the ${typeName} representation in ${datasetName}.`
+        ? `Opacity for the ${typeName} representation in ${datasetName}, from 10% to 100%. Type a percentage or use the arrows to step by 5%.`
         : `Disabled until the ${datasetName} dataset is loaded.`;
 
 const getRepresentationDeleteTooltip = (datasetName: string, typeName: string, isLoaded: boolean): string =>
@@ -405,20 +406,16 @@ const MoleculeUI: React.FC<MoleculeUIProps> = ({
                                         style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                                     >
                                         <span className="molstar-label">Opacity</span>
-                                        <input
+                                        <PercentInput
                                             id={idPrefix ? `${idPrefix}-rep-opacity-${repId}` : undefined}
-                                            type="range"
-                                            min={0.1}
-                                            max={1}
-                                            step={0.05}
+                                            min={10}
                                             value={opacity}
                                             disabled={!isLoaded}
                                             title={getRepresentationOpacityTooltip(datasetName, typeName, isLoaded)}
-                                            onChange={e => {
-                                                void setRepOpacity(ref, Number(e.target.value));
+                                            onChange={fraction => {
+                                                void setRepOpacity(ref, fraction);
                                             }}
                                         />
-                                        <span className="molstar-label">{Math.round(opacity * 100)}%</span>
                                     </label>
                                     {/* Delete button */}
                                     <button

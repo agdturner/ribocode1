@@ -50,4 +50,15 @@ test('Clip Radius stays consistent while clipping controls remain open after zoo
     const afterReopen = await clipRadiusInput.inputValue();
     expect(whileOpen).toBe(afterReopen);
   }).toPass({ timeout: 20000 });
+
+  // Number boxes step by whole units with the arrow keys, clamped to Min Near's 0.1 minimum.
+  const minNearInput = page.locator('#viewer-column-B-aligned-clip-near-number');
+  await minNearInput.fill('1');
+  await minNearInput.press('Enter');
+  await expect(minNearInput).toHaveValue('1');
+  await minNearInput.press('ArrowUp');
+  await expect(minNearInput).toHaveValue('2');
+  await minNearInput.press('ArrowDown');
+  await minNearInput.press('ArrowDown');
+  await expect(minNearInput).toHaveValue('0.1');
 });

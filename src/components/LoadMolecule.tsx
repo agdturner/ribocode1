@@ -51,6 +51,7 @@ function getResidueTypeDefaultColor(type: string): string {
     return RESIDUE_DEFAULT_PALETTE[index];
 }
 import { RibosomeSubunitType } from '../utils/subunit';
+import PercentInput from './PercentInput';
 
 function getLoadButtonTitle(fileInputLabel: string, disabled: boolean): string {
     if (disabled && fileInputLabel === 'Load Aligned') {
@@ -151,15 +152,15 @@ const getHighlightDisplayTooltip = (selectionDisplayMode: 'halo' | 'overlay' | '
     `Choose how highlights are displayed, currently set to ${selectionDisplayMode}.`;
 
 const getDimUnselectedTooltip = (dimUnselected: boolean, colorMode: 'chain' | 'residue-type'): string => {
-    const scopeLabel = colorMode === 'residue-type' ? 'selected residues' : 'selected chain';
+    const scopeLabel = colorMode === 'residue-type' ? 'selected residues' : 'selected chains';
     return dimUnselected
-        ? `Dim unselected is currently On. Greys and de-emphasizes unselected atoms/residues while keeping ${scopeLabel} emphasized. Click to turn it Off.`
-        : `Dim unselected is currently Off. Turn it On to grey and de-emphasize unselected atoms/residues while keeping ${scopeLabel} emphasized.`;
+        ? `Dim unselected is currently On. Greys and adjusts the opacity of unselected atoms/residues while keeping ${scopeLabel} emphasized. Click to turn it Off.`
+        : `Dim unselected is currently Off. Turn it On to grey and adjust the opacity of unselected atoms/residues while keeping ${scopeLabel} emphasized.`;
 };
 
 const getDimOpacityTooltip = (dimUnselected: boolean): string =>
     dimUnselected
-        ? 'Adjust opacity strength applied to unselected atoms/residues.'
+        ? 'Opacity of unselected atoms/residues: 100% is opaque and 0% is fully transparent. Type a percentage or use the arrows to step by 5%.'
         : 'Disabled until Dim unselected is turned On.';
 
 const getSubunitSelectTooltip = (disabled: boolean, selectedSubunit: RibosomeSubunitType): string =>
@@ -803,7 +804,7 @@ interface LoadDataRowProps {
         onSelectionDisplayModeChange = () => {},
         dimUnselected = false,
         onDimUnselectedChange = () => {},
-        dimUnselectedStrength = 0.45,
+        dimUnselectedStrength = 0.05,
         onDimUnselectedStrengthChange = () => {},
         chainFinderChainLabels,
         chainFinderSelectedChainId,
@@ -1324,19 +1325,14 @@ interface LoadDataRowProps {
                                 Dim unselected: {dimUnselected ? 'On' : 'Off'}
                             </button>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <label htmlFor={`${idPrefix}-dim-unselected-strength`}>Opacity</label>
-                                <input
+                                <label htmlFor={`${idPrefix}-dim-unselected-strength`}>Unselected opacity</label>
+                                <PercentInput
                                     id={`${idPrefix}-dim-unselected-strength`}
-                                    type="range"
-                                    min={0}
-                                    max={100}
-                                    step={1}
-                                    value={Math.round(dimUnselectedStrength * 100)}
-                                    onChange={e => onDimUnselectedStrengthChange(Number(e.target.value) / 100)}
+                                    value={dimUnselectedStrength}
+                                    onChange={onDimUnselectedStrengthChange}
                                     disabled={!dimUnselected}
                                     title={getDimOpacityTooltip(dimUnselected)}
                                 />
-                                <span>{Math.round(dimUnselectedStrength * 100)}%</span>
                             </div>
                         </div>
                     </>
@@ -2115,7 +2111,7 @@ const LoadDataRow: React.FC<LoadDataRowProps> = ({
     onSelectionDisplayModeChange = () => {},
     dimUnselected = false,
     onDimUnselectedChange = () => {},
-    dimUnselectedStrength = 0.45,
+    dimUnselectedStrength = 0.05,
     onDimUnselectedStrengthChange = () => {},
     representationTypeSelector,
     onAddRepresentationClick = () => { },

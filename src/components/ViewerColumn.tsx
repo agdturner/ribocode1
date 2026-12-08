@@ -18,6 +18,7 @@ import MolstarAdvancedControls from './MolstarAdvancedControls';
 import { AllowedRepresentationType } from '../types/ribocode';
 import RepresentationSelectButton from './buttons/select/Representation';
 import type { ViewerKey } from '../types/ribocode';
+import NumberInput from './NumberInput';
 
 /**
  * Suffix for the ViewerColumn root id, used for consistent id construction in code and tests.
@@ -28,10 +29,10 @@ const getSectionToggleTitle = (label: string, showing: boolean): string =>
 	showing ? `Hide ${label}.` : `Show ${label}.`;
 
 const getClippingNearSliderTooltip = (): string =>
-	'Adjust the minimum near clipping distance to control how much of the nearest geometry is clipped.';
+	'Minimum near clipping distance, controlling how much of the nearest geometry is clipped. Type a value or use the arrows to step by 1.';
 
 const getClippingRadiusSliderTooltip = (): string =>
-	'Adjust the clipping radius to control how much of the structure remains visible.';
+	'Clipping radius, controlling how much of the structure remains visible. Type a value or use the arrows to step by 1.';
 
 const getClippingResetTooltip = (label: 'Min Near' | 'Clip Radius'): string =>
 	`Reset ${label} to its default value.`;
@@ -1184,27 +1185,17 @@ const ViewerColumn: React.FC<ViewerColumnProps> = ({
 		       {showClippingControls && (
 			       <div className="load-data-controls" id={`${activeSelectZoomIdPrefix}-clipping-controls`}>
 				   <div className="load-data-control-row" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-					   <label htmlFor={`${activeSelectZoomIdPrefix}-clip-near-range`}>Min Near:</label>
-					   <input
-						   id={`${activeSelectZoomIdPrefix}-clip-near-range`}
-						   type="range"
-						   min={0.1}
-						   max={100}
-						   step={0.1}
-						   value={clippingNear}
-						   title={getClippingNearSliderTooltip()}
-						   onChange={(e) => activeLoadProps?.onClippingMinNearChange?.(Number(e.target.value))}
-					   />
-					   <input
+					   <label htmlFor={`${activeSelectZoomIdPrefix}-clip-near-number`}>Min Near:</label>
+					   <NumberInput
 						   id={`${activeSelectZoomIdPrefix}-clip-near-number`}
-						   type="number"
 						   min={0.1}
 						   max={100}
-						   step={0.1}
+						   step={1}
+						   decimals={3}
 						   value={clippingNear}
 						   title={getClippingNearSliderTooltip()}
-						   onChange={(e) => activeLoadProps?.onClippingMinNearChange?.(Number(e.target.value))}
-						   style={{ width: 80 }}
+						   onChange={(value) => activeLoadProps?.onClippingMinNearChange?.(value)}
+						   width={80}
 					   />
 					   <button
 						   type="button"
@@ -1217,27 +1208,17 @@ const ViewerColumn: React.FC<ViewerColumnProps> = ({
 					   </button>
 				   </div>
 				   <div className="load-data-control-row" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-					   <label htmlFor={`${activeSelectZoomIdPrefix}-clip-far-range`}>Clip Radius:</label>
-					   <input
-						   id={`${activeSelectZoomIdPrefix}-clip-far-range`}
-						   type="range"
-						   min={0}
-						   max={99}
-						   step={1}
-						   value={clippingFar}
-						   title={getClippingRadiusSliderTooltip()}
-						   onChange={(e) => activeLoadProps?.onClippingRadiusChange?.(Number(e.target.value))}
-					   />
-					   <input
+					   <label htmlFor={`${activeSelectZoomIdPrefix}-clip-far-number`}>Clip Radius:</label>
+					   <NumberInput
 						   id={`${activeSelectZoomIdPrefix}-clip-far-number`}
-						   type="number"
 						   min={0}
 						   max={99}
 						   step={1}
+						   decimals={3}
 						   value={clippingFar}
 						   title={getClippingRadiusSliderTooltip()}
-						   onChange={(e) => activeLoadProps?.onClippingRadiusChange?.(Number(e.target.value))}
-						   style={{ width: 90 }}
+						   onChange={(value) => activeLoadProps?.onClippingRadiusChange?.(value)}
+						   width={80}
 					   />
 					   <button
 						   type="button"

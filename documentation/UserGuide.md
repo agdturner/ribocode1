@@ -10,6 +10,7 @@ Welcome to the ribocode1 User Guide!
 - [Chain Selection](#chain-selection)
 - [Supported File Formats](#supported-file-formats)
 - [Sessions](#sessions)
+- [Comparison Movies (experimental)](#comparison-movies-experimental)
 - [Troubleshooting Before Reporting Issues](#troubleshooting-before-reporting-issues)
 
 
@@ -90,7 +91,7 @@ The UI layout is as follows:
       - Components (representation toggles) for:
         - `AlignedTo`
         - `Aligned`
-      - Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control.
+      - Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control. Opacity is a percentage box (10–100%): type a value or use the arrows to step by 5%.
     - `Load AlignedTo`
       - Button for loading the dataset to align to. Once loaded this is replaced with the name of the AlignedTo data.
     - `Representation Controls`
@@ -106,9 +107,9 @@ The UI layout is as follows:
           - The `x` button to remove a theme is blocked if the selected theme is currently used by any representation in either viewer.
     - `Clipping controls`
       - Hidden by default.
-      - Allows users to modify clipping in Mol* viewer.
-      - `Min Near` controls and syncs with the Mol* Min Near setting. This has a `Reset` to reset to the Mol* default for the current zoom.
-      - `Clip Radius` controls and syncs with the Mol* Clip Radius setting. This has a `Reset` to reset to the Mol* default for the current zoom.
+      - Allows users to modify clipping in Mol* viewer using number boxes (`Min Near` from 0.1 to 100, `Clip Radius` from 0 to 99).
+      - `Min Near` controls and syncs with the Mol* Min Near setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a `Reset` to reset to the Mol* default for the current zoom.
+      - `Clip Radius` controls and syncs with the Mol* Clip Radius setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a `Reset` to reset to the Mol* default for the current zoom.
     - `Select and Zoom Controls`
       - Hidden by default.
       - Allows users to select parts of the AlignedTo data, zoom to it, highlight it and show details of it.
@@ -117,7 +118,7 @@ The UI layout is as follows:
         - Includes:
           - `Zoom extraRadius` and `minRadius`.
           - `Highlight display` (`Highlight (halo)`, `Colour overlay`, `Hybrid`).
-          - `Dim unselected` with adjustable `Strength`.
+          - `Dim unselected` with adjustable `Unselected opacity` (default 5%).
       - `Subunit Controls`
         - Hidden by default.
         - For subunit selection, zoom, highlight and inspection via:
@@ -167,7 +168,7 @@ The UI layout is as follows:
       - Components (representation toggles) for:
         - `Aligned`
         - `AlignedTo`
-      - Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control.
+      - Per-representation controls (visibility, opacity, remove) are shown on compact rows below the main molecule visibility control. Opacity is a percentage box (10–100%): type a value or use the arrows to step by 5%.
     - `Load Aligned`
       - Button for loading the dataset to align. Once loaded this is replaced with the name of the Aligned data.
       - Button disabled until AlignedTo data load.
@@ -184,9 +185,9 @@ The UI layout is as follows:
           - The `x` button to remove a theme is blocked if the selected theme is currently used by any representation in either viewer.
     - `Clipping controls`
       - Hidden by default.
-      - Allows users to modify clipping in Mol* viewer.
-      - `Min Near` controls and syncs with the Mol* Min Near setting. This has a `Reset` to reset to the Mol* default for the current zoom.
-      - `Clip Radius` controls and syncs with the Mol* Clip Radius setting. This has a `Reset` to reset to the Mol* default for the current zoom.
+      - Allows users to modify clipping in Mol* viewer using number boxes (`Min Near` from 0.1 to 100, `Clip Radius` from 0 to 99).
+      - `Min Near` controls and syncs with the Mol* Min Near setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a `Reset` to reset to the Mol* default for the current zoom.
+      - `Clip Radius` controls and syncs with the Mol* Clip Radius setting. Type a value or use the arrows (or keyboard arrow keys) to step by 1. This has a `Reset` to reset to the Mol* default for the current zoom.
     - `Select and Zoom Controls`
       - Hidden by default.
       - Allows users to select parts of the AlignedTo data, zoom to it, highlight it and show details of it.
@@ -195,7 +196,7 @@ The UI layout is as follows:
         - Includes:
           - `Zoom extraRadius` and `minRadius`.
           - `Highlight display` (`Highlight (halo)`, `Colour overlay`, `Hybrid`).
-          - `Dim unselected` with adjustable `Strength`.
+          - `Dim unselected` with adjustable `Unselected opacity` (default 5%).
       - `Subunit Controls`
         - Hidden by default.
         - For subunit selection, zoom, highlight and inspection via:
@@ -418,6 +419,7 @@ Next, the user can do several things:
 * As an `Aligned` dataset is loaded, it's atom positions are centralized and aligned with the centralized `AlignedTo` atom positions using an algorithm.
 * In `Viewer A`, the loaded `Aligned` dataset is hidden by default. Use the `Aligned` visibility (eye) button in `MoleculeUI` to show it.
 * If a chain is selected, residue selection from that chain is supported and the `Zoom`, `Highlight` and `Inspect` controls become actionable for the chain.
+* With `Dim unselected` enabled, a chain theme keeps all selected chains undimmed, including additional selection slots; a residue theme keeps the selected residues across those slots undimmed. Unselected regions are grey and their transparency is controlled by `Unselected opacity`: 100% is opaque and 0% is fully transparent, and the default is 5%. Type a whole percentage or use the box's arrows (or the keyboard arrow keys) to step by 5%; values outside the range are corrected when you press Enter or leave the box. The setting is independent for AlignedTo and Aligned and does not require the highlight buttons to be on.
 * Every selected chain has its own residue controls, including dynamically added `Select 4` and later slots. Open a slot and choose `Show Residue Controls` to select residues, use bulk or residue-type actions, and zoom, highlight or inspect them. `Select Shared` compares the corresponding slots in the two datasets. Removing or changing a chain clears later slots and their residue selections. Session save/load preserves each chain's residue selections, including an empty selection.
 * Use the `Up` and `Down` buttons beside a selected chain to swap it with the adjacent selected chain. Its residue selection moves with it. Reordering affects only that dataset, and the new order is saved in sessions. `Select 1` is the primary chain used by default chain alignment, while `Select Shared` compares corresponding slots, so moving a chain can change those pairings.
 * Residue labels in `Select` follow Mol* style: `code number [auth n]` (for example `GLY 70 [auth 70]`, `A 12 [auth 12]`).
@@ -437,7 +439,7 @@ Please refer to the [Mol* viewer Documentation](https://molstar.org/viewer-docs/
 
 Users can save and load a session via the `Session` menu. A `Load` rather than a `Load all` does not load the data. For security reasons data loading is a manual process, but once the `AlignedTo` and `Aligned` data are selected, the representations are recreated and the loaded session should be in the same state as when the session was saved.
 
-Session `uiState` persists `Residue Zoom` settings, per-dataset `Include UniProt accession in labels` settings, highlight toggle states, and selection display preferences (`Highlight display`, `Dim unselected`, and `Strength`), so visual behavior is restored consistently when a session is loaded.
+Session `uiState` persists `Residue Zoom` settings, per-dataset `Include UniProt accession in labels` settings, highlight toggle states, and selection display preferences (`Highlight display`, `Dim unselected`, and `Unselected opacity`), so visual behavior is restored consistently when a session is loaded.
 
 Residue highlights created by Mol* selections are also saved and restored when
 the corresponding dataset is loaded. If a residue highlight was turned off
@@ -447,6 +449,30 @@ Residues sharing an author number but having different insertion codes are
 listed and mirrored separately.
 
 The `Session` > `Save All` saves all the data and all the UI state into a single file so that this can be shared and reloaded using `Session` > `Load All`.
+
+## Comparison Movies (experimental)
+
+These experimental controls make synchronized side-by-side movies of the two datasets. Open them with the `Comparison movie (experimental)` button. While a movie previews or exports, other controls are blocked; use `Stop` to cancel. Exported files are saved by the browser as downloads.
+
+### Single orbit
+
+Load both datasets, select corresponding chains, use `Align Chains`, and zoom to the chosen chain in each viewer. For example, use `6XU6.cif` as AlignedTo, `6xu8.cif` as Aligned, and select author chain `CU` in each. Wait for zooming to finish, then open `Comparison movie (experimental)`. Choose a horizontal or vertical orbit and duration, and use `Preview orbit` or `Export MP4`. Both cameras are restored afterwards, and the previous synchronization setting is preserved.
+
+The animation rotates each camera around its own current target, using the existing orientation and zoom; it does not align, focus, or equalize the two views. For matched framing, check the views before starting. Stop any other Mol* animations first. Export creates a side-by-side 720 × 392 H.264 MP4 at 12 frames per second, labelled by dataset name (for example `6XU6`) and selected chain. If a dataset name is unavailable, its role (`AlignedTo` or `Aligned`) is used. Each exported viewport is square, so its framing may differ from the on-screen viewer. To keep this experimental export practical, image-pass multisampling and illumination are disabled during rendering and restored afterwards. Rendering runs locally and can take considerably longer than the movie duration for large structures. Avoid changing viewer settings until it finishes.
+
+### Residue tour
+
+The `Residue tour (experimental)` controls are in the same `Comparison movie (experimental)` panel. Select chains and residues in both datasets first. The tour uses the current selections automatically, pairing the same selection slot on each side and visiting occupied slots in order; the planned stops are listed above the controls. Change the selection order in the existing selection controls. Each occupied slot must have a chain and selected residues in both datasets; incomplete pairs are reported rather than skipped.
+
+Choose a `Tour style` (`Orbit` or `Fly along axis`), a `Tour orbit direction` (`Horizontal and vertical`, `Horizontal` or `Vertical`; orbit only) and a `Tour duration (seconds)`, then use `Preview residue tour` or `Export residue tour MP4` (saved as `ribocode-residue-tour.mp4`). During a preview the status shows the current stage and residues.
+
+For example, load `6XU6.cif` as AlignedTo and `6xu8.cif` as Aligned, select chain `CU` with all its residues in the first slot of each dataset, and chain `CP` with all its residues in the second slot. Enabling `Dim unselected` with a residue colour theme makes the selected chains stand out.
+
+Each stop fits the Aligned structure independently to AlignedTo. Like the current **Align Residues** operation, it pairs selected atoms by their order in the structures, truncating any excess atoms; it does not establish residue or atom correspondence. The report gives ordered pair counts, selected atom counts and RMSD. Inspect the result carefully before interpreting it, particularly for dissimilar chains or selections with missing atoms. Insufficient or collinear coordinates are rejected.
+
+Preview and export use the same timeline: a full-extent view, a gradual rigid realignment, zoom in, orbit or fly along the selection, and zoom out at each stop, then a return to the initial alignment and full-extent view for looping. By default the tour makes a horizontal orbit followed by a vertical orbit; either direction can also be chosen alone. Tour durations are 24 seconds (fast), 48 seconds (normal, the default) or 96 seconds (long); longer tours move more slowly and take proportionally longer to export. The movement shows a **change of alignment**, not molecular deformation. The movie preserves existing representation, colour and dimming settings. After completion, cancellation or error, the pre-tour representations and cameras are restored and camera synchronization resumes as before. The original single-orbit controls remain available. Export uses the same dimensions, frame rate and performance limitations as the single-orbit movie.
+
+Set `Tour style` to `Fly along axis` to replace each orbit with a tracking shot along the selected residues (the orbit direction is then disabled). After realignment, one straight line is fitted through both datasets' selected residues together, along their longest spread, using each residue's CA atom (P or C4′ for nucleotides, otherwise the residue centre). Both viewers follow this same line, in the same direction, even when the two selections differ in residue order or numbering. The line runs from the end nearest the first selected AlignedTo residue towards the last, ignoring the outermost 5% of residues at each end. The camera zooms in to the start of the line and looks at it from the side where the selection appears widest, keeping the line horizontal on screen. It tracks along the line, orbits 180° around the far end, then tracks back so the return pass shows the other side. The depth slab is wide enough to include most selected residues, at least 20 Å either side. The Aligned viewer looks from the same side as the AlignedTo viewer. The status shows each dataset's selected residue nearest the current point on the line; residue numbers need not match. If a selection is roughly round (its longest spread is less than 1.2 times the next), that stop orbits instead and the fit report says so. The straight line gives an overview of the selection and does not follow local twists or imply residue-level correspondence.
 
 ## Troubleshooting Before Reporting Issues
 

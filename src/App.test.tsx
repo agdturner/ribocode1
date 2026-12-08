@@ -116,59 +116,63 @@ describe('App dim-selection predicate', () => {
 });
 
 describe('App dim overlay exclusion loci', () => {
-  it('uses residue loci as exclusion when Theme Type is residue', () => {
+  it('unions every selected chain once, including later slots', () => {
     const plugin = {} as any;
     const structureRef = 'structure-ref';
-    const residueLoci = { kind: 'element-loci', id: 'residue' };
-    const getChainLociFn = vi.fn(() => ({ kind: 'element-loci', id: 'chain' }));
-    const getResiduesLociFn = vi.fn(() => residueLoci);
-
-    const loci = buildDimExclusionLoci(
-      {
-        plugin,
-        structureRef,
-        colorMode: 'residue-type',
-        chainId: 'A',
-        residueIds: ['12', '12', '37'],
-        residueInsCodes: { '12': 'A', '37': '' },
-        subunitChainIds: ['A', 'B'],
-      },
-      {
-        getChainLociFn: getChainLociFn as any,
-        getResiduesLociFn: getResiduesLociFn as any,
-      }
-    );
-
-    expect(getResiduesLociFn).toHaveBeenCalledWith(plugin, structureRef, 'A', ['12', '37'], { '12': 'A', '37': '' });
-    expect(getChainLociFn).not.toHaveBeenCalled();
-    expect(loci).toBe(residueLoci);
-  });
-
-  it('uses chain loci as exclusion when Theme Type is chain', () => {
-    const plugin = {} as any;
-    const structureRef = 'structure-ref';
-    const chainLoci = { kind: 'element-loci', id: 'chain' };
-    const getChainLociFn = vi.fn(() => chainLoci);
-    const getResiduesLociFn = vi.fn(() => ({ kind: 'element-loci', id: 'residue' }));
+    const getChainLociFn = vi.fn((_plugin, _ref, id: string) => ({ kind: 'element-loci', elements: [{ id, indices: [1] }] }));
+    const getResiduesLociFn = vi.fn();
+    const unionLociFn = vi.fn((a, b) => ({ kind: 'element-loci', elements: [...a.elements, ...b.elements] }));
 
     const loci = buildDimExclusionLoci(
       {
         plugin,
         structureRef,
         colorMode: 'chain',
-        chainId: 'A',
-        residueIds: ['1', '2'],
-        subunitChainIds: ['A', 'B'],
+        selections: ['A', 'B', 'C', 'D', 'E'].map(chainId => ({ chainId, residueIds: [] })),
       },
       {
         getChainLociFn: getChainLociFn as any,
         getResiduesLociFn: getResiduesLociFn as any,
+        unionLociFn: unionLociFn as any,
       }
     );
 
-    expect(getChainLociFn).toHaveBeenCalledWith(plugin, structureRef, 'A');
+    expect(getChainLociFn.mock.calls.map(call => call[2])).toEqual(['A', 'B', 'C', 'D', 'E']);
     expect(getResiduesLociFn).not.toHaveBeenCalled();
-    expect(loci).toBe(chainLoci);
+    expect(unionLociFn).toHaveBeenCalledTimes(4);
+    expect(loci?.elements.map((element: any) => element.id)).toEqual(['A', 'B', 'C', 'D', 'E']);
+  });
+
+  it('unions selected residues across slots and preserves insertion codes', () => {
+    const plugin = {} as any;
+    const structureRef = 'structure-ref';
+    const getChainLociFn = vi.fn();
+    const getResiduesLociFn = vi.fn((_plugin, _ref, id: string) => ({ kind: 'element-loci', elements: [{ id, indices: [1] }] }));
+    const unionLociFn = vi.fn((a, b) => ({ kind: 'element-loci', elements: [...a.elements, ...b.elements] }));
+
+    const loci = buildDimExclusionLoci(
+      {
+        plugin,
+        structureRef,
+        colorMode: 'residue-type',
+        selections: [
+          { chainId: 'A', residueIds: ['12', '12', '37'], residueInsCodes: { '12': 'A', '37': '' } },
+          { chainId: 'B', residueIds: ['20'], residueInsCodes: { '20': 'B' } },
+          { chainId: 'C', residueIds: [] },
+        ],
+      },
+      {
+        getChainLociFn: getChainLociFn as any,
+        getResiduesLociFn: getResiduesLociFn as any,
+        unionLociFn: unionLociFn as any,
+      }
+    );
+
+    expect(getResiduesLociFn).toHaveBeenCalledTimes(2);
+    expect(getResiduesLociFn).toHaveBeenCalledWith(plugin, structureRef, 'A', ['12', '37'], { '12': 'A', '37': '' });
+    expect(getResiduesLociFn).toHaveBeenCalledWith(plugin, structureRef, 'B', ['20'], { '20': 'B' });
+    expect(getChainLociFn).not.toHaveBeenCalled();
+    expect(loci?.elements.map((element: any) => element.id)).toEqual(['A', 'B']);
   });
 
   it('returns null when Theme Type is residue but no residues are selected', () => {
@@ -177,9 +181,7 @@ describe('App dim overlay exclusion loci', () => {
         plugin: {} as any,
         structureRef: 'structure-ref',
         colorMode: 'residue-type',
-        chainId: 'A',
-        residueIds: [],
-        subunitChainIds: [],
+        selections: [{ chainId: 'A', residueIds: [] }],
       },
       {
         getChainLociFn: vi.fn() as any,
@@ -195,15 +197,25 @@ describe('App dim overlay exclusion loci', () => {
         plugin: {} as any,
         structureRef: 'structure-ref',
         colorMode: 'chain',
-        chainId: '',
-        residueIds: ['10'],
-        subunitChainIds: ['A'],
+        selections: [{ chainId: '', residueIds: ['10'] }],
       },
       {
         getChainLociFn: vi.fn() as any,
         getResiduesLociFn: vi.fn() as any,
       }
     );
+    expect(loci).toBeNull();
+  });
+
+  it('ignores unresolved and empty loci instead of dimming the entire structure', () => {
+    const loci = buildDimExclusionLoci({
+      plugin: {} as any,
+      structureRef: 'structure-ref',
+      colorMode: 'chain',
+      selections: [{ chainId: 'A', residueIds: [] }, { chainId: 'B', residueIds: [] }],
+    }, {
+      getChainLociFn: vi.fn().mockReturnValueOnce(null).mockReturnValueOnce({ kind: 'element-loci', elements: [] }),
+    });
     expect(loci).toBeNull();
   });
 });
