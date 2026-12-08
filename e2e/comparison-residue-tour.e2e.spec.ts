@@ -104,8 +104,10 @@ test('CU and CP residue tour previews and exports local alignments and restores 
   await page.getByLabel('Tour duration (seconds)').selectOption('96');
   await page.getByRole('button', { name: 'Preview residue tour' }).click();
   await expect.poll(async () => (await state()).representations, { timeout: 120000 }).not.toEqual(before.representations);
-  await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  await expect(page.getByText('Preview stopped.')).toBeVisible({ timeout: 30000 });
+  // Software WebGL blocks the page for seconds per preview frame, so dispatch the click directly
+  // rather than waiting through Playwright's multi-round-trip actionability checks.
+  await page.getByRole('button', { name: 'Stop', exact: true }).dispatchEvent('click');
+  await expect(page.getByText('Preview stopped.')).toBeVisible({ timeout: 120000 });
   expect(await state()).toEqual(before);
   if (process.env.PW_TOUR_PREVIEW_ONLY === '1') return;
   await page.getByLabel('Tour duration (seconds)').selectOption('24');

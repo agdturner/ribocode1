@@ -104,7 +104,7 @@ export default function ComparisonMovie({ viewerA, viewerB, chainA, chainB, data
                 </select>
             </label>{' '}
             <label>Duration{' '}
-                <select value={seconds} onChange={event => setSeconds(Number(event.target.value))} disabled={busy}>
+                <select aria-label="Duration" value={seconds} onChange={event => setSeconds(Number(event.target.value))} disabled={busy}>
                     <option value={4}>4 seconds</option>
                     <option value={8}>8 seconds</option>
                     <option value={12}>12 seconds</option>

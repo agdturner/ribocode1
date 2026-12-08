@@ -31,7 +31,7 @@ test('comparison previews and exports a synchronized movie', async ({ page }) =>
   await page.waitForTimeout(2000);
   await page.click('#generalcontrols-sync-select');
   await page.getByRole('button', { name: 'Comparison movie (experimental)' }).click();
-  await page.getByLabel('Duration').selectOption('4');
+  await page.getByLabel('Duration', { exact: true }).selectOption('4');
   const snapshots = () => page.evaluate(() => (window as any).__ribocodeTestApi.getCameraSnapshots());
   const before = await snapshots();
   await page.getByRole('button', { name: 'Preview orbit' }).click();

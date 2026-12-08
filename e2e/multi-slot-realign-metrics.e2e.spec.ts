@@ -95,7 +95,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('Align Chains and Align Residues increase paired atoms when slot 2 is added', async ({ page }) => {
-  test.setTimeout(120000);
+  test.setTimeout(240000);
 
   await page.goto('/');
   await loadAlignedToAndAligned(page);

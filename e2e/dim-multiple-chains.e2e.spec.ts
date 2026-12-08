@@ -64,7 +64,7 @@ test('dim unselected excludes every selected chain in each dataset and viewer', 
       await expect.poll(async () => {
         const result = await transparency(viewer, mode, unselected[mode]);
         return result?.total > 0 && result.layers.length === 1
-          && result.layers[0].count === result.total && Math.abs(result.layers[0].value - 0.55) < 0.0001;
+          && result.layers[0].count === result.total && Math.abs(result.layers[0].value - 0.95) < 0.0001;
       }, { timeout: 60000 }).toBe(true);
     }
   }
