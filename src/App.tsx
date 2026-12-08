@@ -6,7 +6,7 @@
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT. See LICENSE file for more info.
  *
  * @author Copilot, Andy Turner, Louise Grimble
- * @version 1.8.4
+ * @version 1.8.5
  * @lastModified 2026-12-08
  * @see https://github.com/ribocode-slola/ribocode1
  */
@@ -34,6 +34,7 @@ import TwoColumnsContainer from './components/TwoColumnsContainer';
 import AppHeader from './components/AppHeader';
 import { AlignedTo, Aligned, ReAligned } from './constants/ribocode';
 import { createChainColorTheme, inferColorThemeKind, parseColorFileContent, registerThemeIfNeeded, UNSPECIFIED_THEME_COLOR } from './utils/colors';
+import { updateInspectionColors } from './utils/inspectionColors';
 import { useFileInput } from './hooks/useFileInput';
 import { useChainSelections } from './hooks/useChainSelections';
 import type { ChainInfo } from './hooks/useChainState';
@@ -61,7 +62,7 @@ import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms';
 import { StateSelection } from 'molstar/lib/mol-state';
 import { setStructureTransparency } from 'molstar/lib/mol-plugin-state/helpers/structure-transparency';
 import { Mat4, Vec3 } from 'molstar/lib/mol-math/linear-algebra';
-import { StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
+import { Structure, StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
 import { OrderedSet, SortedArray } from 'molstar/lib/mol-data/int';
 import { normalizeChainIdentifier, resolveChainIndices } from './utils/chain';
 import { getResidueInfo, residueSelectionId } from './utils/residue';
@@ -3419,6 +3420,34 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     };
                 });
             },
+            getInspectionColors: (viewerKey: ViewerKey) => {
+                const plugin = (viewerKey === B ? viewerB.ref : viewerA.ref).current;
+                if (!plugin) return [];
+                return [...plugin.state.data.cells.values()].flatMap(cell => {
+                    const tag = cell.transform.tags?.find(value =>
+                        value === 'structure-focus-target-repr' || value === 'structure-focus-surr-repr');
+                    if (!tag) return [];
+                    const repr = cell.obj?.data?.repr;
+                    const structure = cell.obj?.data?.sourceData as Structure | undefined;
+                    if (!structure) return [];
+                    const colors: Array<{ element: string; residue: string; color: number }> = [];
+                    const seen = new Set<string>();
+                    for (const unit of structure.units) {
+                        if (!Unit.isAtomic(unit)) continue;
+                        for (let index = 0; index < unit.elements.length; index++) {
+                            const element = unit.elements[index];
+                            const location = StructureElement.Location.create(structure, unit, element);
+                            const symbol = StructureProperties.atom.type_symbol(location);
+                            const residue = StructureProperties.atom.label_comp_id(location);
+                            const key = `${residue}:${symbol}`;
+                            if (seen.has(key)) continue;
+                            seen.add(key);
+                            colors.push({ element: symbol, residue, color: repr.theme.color.color(location, false) });
+                        }
+                    }
+                    return [{ tag, themeName: cell.params?.values?.colorTheme?.name, colors }];
+                });
+            },
             getDefaultResidueColorSamples: (mode: MoleculeMode, viewerKey?: ViewerKey, limit = 24) => {
                 const normalizedMode: MoleculeMode = mode === Aligned ? Aligned : AlignedTo;
                 const resolvedModeKey: ColorThemeMode = normalizedMode === Aligned ? 'Aligned' : 'AlignedTo';
@@ -4331,6 +4360,32 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             safeRegisterTheme(viewerB.ref.current, themeName);
         });
     }, [loadedColorThemes, chainColorMaps, residueTypeColorMaps, viewerA.ref, viewerB.ref, viewerAReady, viewerBReady]);
+
+    const inspectionColorUpdates = useRef<Promise<void>>(Promise.resolve());
+    useEffect(() => {
+        const update = async () => {
+            for (const [plugin, ready, refs] of [
+                [viewerA.ref.current, viewerAReady, { AlignedTo: structureRefAAlignedTo, Aligned: structureRefAAligned }],
+                [viewerB.ref.current, viewerBReady, { AlignedTo: structureRefBAlignedTo, Aligned: structureRefBAligned }],
+            ] as const) {
+                if (!plugin || !ready || !plugin.state.updateBehavior) continue;
+                const sources = (['AlignedTo', 'Aligned'] as const).flatMap(mode => {
+                    const structureRef = refs[mode];
+                    if (!structureRef) return [];
+                    const theme = resolveAddedRepresentationTheme(mode);
+                    const themeName = theme.colorThemeName === DEFAULT_COLOR_THEME_NAME ? 'chain-id' : theme.colorThemeName;
+                    if (themeName !== 'chain-id') registerThemeIfNeeded(plugin, themeName, chainColorMaps, residueTypeColorMaps);
+                    return [{ structureRef, themeName }];
+                });
+                await updateInspectionColors(plugin, sources);
+            }
+        };
+        inspectionColorUpdates.current = inspectionColorUpdates.current.then(update).catch(error => {
+            console.error('Failed to update inspection colours.', error);
+        });
+    }, [viewerA.ref, viewerB.ref, viewerAReady, viewerBReady,
+        structureRefAAlignedTo, structureRefAAligned, structureRefBAlignedTo, structureRefBAligned,
+        resolveAddedRepresentationTheme, chainColorMaps, residueTypeColorMaps, loadedColorThemeRowsByName]);
 
     // Custom hooks for updating chain info and subunit-to-chain mapping for both viewers.
     useUpdateChainInfo(

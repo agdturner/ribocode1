@@ -513,6 +513,28 @@ Both session save paths store active slot indices and chain IDs in
 `inspectByViewer.*.*.residueSelections`. Loading validates those identities;
 older `residue` and `residueChainId` fields are supported as a fallback.
 
+### Inspection colours
+
+`src/utils/inspectionColors.ts` registers a Ribocode inspection colour provider
+in each plugin. It delegates carbon atoms to the dataset's active chain or
+residue theme and other atoms to Mol*'s element-symbol theme. Bond half-colours
+are resolved through their corresponding atom locations so custom chain
+providers work for both spheres and sticks.
+
+The provider resolves the owning dataset through Mol*'s substructure-parent
+helper, not from the inspection subset's chain ordering. This keeps default
+chain palettes consistent with the parent structure and separates dataset
+themes within a viewer. The App effect registers selected custom/default residue
+themes and updates the structure-focus behaviour's target and surroundings
+colour parameters. Non-covalent interaction colours are left untouched.
+A revision parameter forces recolouring when a theme's contents change without
+changing its registered name.
+
+No separate inspection-colour setting is saved. The existing dataset themes
+and selected theme type determine colours, and the focus colour configuration
+is reapplied after dataset/session loading. Keep the provider name and parameters
+serializable for native Mol* state snapshots.
+
 The desired interaction is for each chain/residue selection and dataset to
 have independent inspection state, with multiple active selections retained
 when another is toggled off. A same-structure union can represent those active

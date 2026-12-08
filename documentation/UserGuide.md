@@ -128,6 +128,7 @@ The UI layout is as follows:
             - Each selection's `Highlight` control is also independent. Turning one off leaves the others highlighted in both viewers. Chain and residue Highlight buttons for the same selection stay in sync; highlights follow reordered selections and are saved with sessions.
             - The Highlight button above the selections turns all selections with selected residues on, or turns all active selection highlights off when all are on.
             - Inspection details combine active selections from AlignedTo in the left viewer and Aligned in the right viewer. Mol* cannot show native inspection for both structures simultaneously in one viewer.
+            - In inspection's ball-and-stick view, carbon atoms use the active dataset's chain or residue colour theme, for both the inspected selection and nearby surroundings. Other atoms keep their element colours (for example oxygen red and nitrogen blue), and interaction indicators keep their interaction-type colours. Changing or editing the active theme updates existing inspection views.
             - The Inspect button above the selections turns all selections with selected residues on, or turns them all off when all are on. Inspection state follows reordered selections and is restored when loading a saved session.
       - `Chain Controls`
         - Hidden by default.
