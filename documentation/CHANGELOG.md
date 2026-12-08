@@ -1,6 +1,10 @@
 # Change Log
 A chronological version based list of changes.
 
+## [v0.29.0]
+
+- Colour inspection carbon atoms using the dataset's active chain or residue theme, including the inspected target and nearby surroundings. Other atoms retain element colours and interaction indicators retain interaction-type colours. Open inspections update when themes are changed or edited.
+
 ## [v0.28.0]
 
 - Made each selection's Highlight control independent, with matching chain and residue controls, and preserve active highlights through selection reordering and session save/load. The combined Highlight control covers all selections, and turning off one highlight keeps the others visible in both viewers.
