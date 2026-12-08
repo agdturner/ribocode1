@@ -3,7 +3,7 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT.
  * @author Copilot, Andy Turner
- * @version 1.1.1
+ * @version 1.1.2
  * @lastModified 2026-12-08
  */
 import { act, renderHook } from '@testing-library/react';
@@ -11,6 +11,47 @@ import { describe, expect, it } from 'vitest';
 import { useChainSelections } from './useChainSelections';
 
 describe('useChainSelections', () => {
+  it('keeps highlighting independent across slots and datasets and follows reordered selections', () => {
+    const { result } = renderHook(() => [useChainSelections(), useChainSelections()] as const);
+    act(() => {
+      ['A', 'A', 'C'].forEach((chain, index) => result.current[0].setChain(index, chain));
+      result.current[0].setAdditionalChains(['D', 'E']);
+      result.current[1].setChain(0, 'A');
+      [0, 1, 3, 4].forEach(index => result.current[0].setHighlight(index, true));
+      result.current[0].setHighlight(1, false);
+      result.current[0].setHighlight(3, false);
+      result.current[0].move(0, 1);
+      result.current[0].move(4, -1);
+    });
+    expect(result.current[0].slots.map(slot => Boolean(slot.highlightOn))).toEqual([false, true, false, true, false]);
+    expect(result.current[1].slots[0].highlightOn).toBeUndefined();
+    act(() => {
+      result.current[0].setResidues(1, ['194:A']);
+      result.current[0].setInspection([1], true);
+    });
+    expect(result.current[0].slots[1].highlightOn).toBe(true);
+    act(() => {
+      result.current[0].setChain(1, 'X');
+      result.current[0].setAdditionalChains([]);
+      result.current[0].setAdditionalChains(['E']);
+    });
+    expect(result.current[0].slots.some(slot => slot.highlightOn)).toBe(false);
+  });
+
+  it('restores exact highlighted slots without sharing state between repeated chain selections', () => {
+    const { result } = renderHook(() => useChainSelections());
+    act(() => {
+      result.current.setChain(0, 'A');
+      result.current.setChain(1, 'A');
+      result.current.setAdditionalChains(['D']);
+      result.current.setHighlight(0, true);
+      result.current.restoreHighlights([{ index: 1, chainId: 'A' }, { index: 3, chainId: 'D' }]);
+    });
+    expect(result.current.slots.map(slot => Boolean(slot.highlightOn))).toEqual([false, true, false, true]);
+    act(() => result.current.restoreHighlights([]));
+    expect(result.current.slots.some(slot => slot.highlightOn)).toBe(false);
+  });
+
   it('keeps inspection independent for every slot, including repeated chains and datasets', () => {
     const { result } = renderHook(() => [useChainSelections(), useChainSelections()] as const);
     act(() => {

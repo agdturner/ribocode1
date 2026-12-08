@@ -3,7 +3,7 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT.
  * @author Copilot, Andy Turner
- * @version 1.3.1
+ * @version 1.3.2
  * @lastModified 2026-12-08
  */
 import { expect, test } from '@playwright/test';
@@ -117,6 +117,24 @@ test('additional slot preserves distinct insertion codes and Mol* markers', asyn
   await expect(inspect).toHaveAttribute('aria-pressed', 'true');
   await expect(focusDetails).toHaveText(originalDetails!);
   await firstSlotSelect.selectOption([]);
+  const extraHighlight = left.locator(`#${prefix}-highlight-residue4-btn`);
+  const firstHighlight = left.locator(`#${prefix}-highlight-residue-btn`);
+  await firstSlotSelect.selectOption(['1']);
+  await expect(extraHighlight).toHaveAttribute('aria-pressed', 'true');
+  await expect(firstHighlight).toHaveAttribute('aria-pressed', 'false');
+  await firstHighlight.click();
+  await expect(firstHighlight).toHaveAttribute('aria-pressed', 'true');
+  await expect(extraHighlight).toHaveAttribute('aria-pressed', 'true');
+  await extraHighlight.click();
+  await expect(extraHighlight).toHaveAttribute('aria-pressed', 'false');
+  await expect(firstHighlight).toHaveAttribute('aria-pressed', 'true');
+  await expect(sequence.locator('[data-seqid="0"]').filter({ hasText: 'G' })).not.toHaveClass(/msp-sequence-residue-selected/);
+  await firstHighlight.click();
+  await expect(firstHighlight).toHaveAttribute('aria-pressed', 'false');
+  await extraHighlight.click();
+  await expect(extraHighlight).toHaveAttribute('aria-pressed', 'true');
+  await expect(sequence.locator('[data-seqid="0"]').filter({ hasText: 'G' })).toHaveClass(/msp-sequence-residue-selected/);
+  await firstSlotSelect.selectOption([]);
   await left.locator(`#${prefix}-move-chain4-up-btn`).click();
   await expect(left.locator(`#${prefix}-selected-chain3-label`)).toContainText('A');
   const movedSelect = left.locator(`#${prefix}-residue3-select`);
@@ -135,6 +153,7 @@ test('additional slot preserves distinct insertion codes and Mol* markers', asyn
   const saved = JSON.parse(await readFile(sessionPath!, 'utf8'));
   expect(saved.uiState.inspectByViewer.viewerA.alignedTo.residueChainId).toBe('A');
   expect(saved.uiState.inspectByViewer.viewerA.alignedTo.residueSelections).toEqual([{ index: 2, chainId: 'A' }]);
+  expect(saved.uiState.highlights.alignedTo.residueSelections).toEqual([{ index: 2, chainId: 'A' }]);
   await page.reload();
   await page.locator('#session-menu-file-input-all').setInputFiles(sessionPath!);
   await expect(left.getByRole('button', { name: /Hide insertions/i })).toBeVisible({ timeout: 90000 });
@@ -149,6 +168,7 @@ test('additional slot preserves distinct insertion codes and Mol* markers', asyn
   await left.locator(`#${prefix}-residue3-controls-toggle-btn`).click();
   await expect(movedSelect.locator('option:checked')).toHaveText(['GLY 1 [auth 194]', 'SER 3B [auth 194]']);
   await expect(left.locator(`#${prefix}-inspect-residue3-btn`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(left.locator(`#${prefix}-highlight-residue3-btn`)).toHaveAttribute('aria-pressed', 'true');
   await page.click('#session-menu-btn');
   const restoredDownload = page.waitForEvent('download');
   await page.locator('#session-menu-dropdown .session-menu-item:text-is("Save All")').click();

@@ -4,7 +4,7 @@
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
  * 
  * @author Copilot, Andy Turner
- * @version 1.0.2
+ * @version 1.0.3
  * @lastModified 2026-12-08
  * @see https://github.com/ribocode-slola/ribocode1 
  */
@@ -1263,6 +1263,110 @@ describe('App integration: AlignedTo and Aligned loading', () => {
     }
   });
 
+  it.each([['A', 'alignedto'], ['B', 'aligned']])(
+    'keeps %s selection highlights independent and reapplies only active residues in both viewers',
+    async (viewer, dataset) => {
+      (globalThis as any).__mockChainIds = ['A', 'B', 'C', 'D'];
+      render(<App />);
+      await screen.findByRole('banner');
+      const load = (globalThis as any).__onSessionLoaded;
+      const files = { '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif') };
+      const selection = {
+        chainId: 'A', residueIds: ['10'], chainId2: 'B', residueIds2: ['20'],
+        chainId3: 'C', residueIds3: ['20'], chainIdsExtra: ['D'],
+        residueIdsExtra: [{ chainId: 'D', residueIds: ['10'] }],
+      };
+      await act(async () => load({
+        viewerA: { moleculeAlignedTo: { filename: '4ug0.cif' }, moleculeAligned: { filename: '6xu8.cif' } },
+        viewerB: { moleculeAlignedTo: { filename: '4ug0.cif' }, moleculeAligned: { filename: '6xu8.cif' } },
+        uiState: { selections: { alignedTo: selection, aligned: selection } },
+      }, files));
+      const prefix = `viewer-column-${viewer}-${dataset}`;
+      const click = (id: string) => {
+        const button = document.getElementById(id);
+        if (!button) throw new Error(`Missing test control: ${id}`);
+        fireEvent.click(button);
+      };
+      click(`viewer-column-${viewer}-select-zoom-controls-toggle-btn`);
+      click(`${prefix}-chain-controls-toggle-btn`);
+      for (const suffix of ['', '2', '3', '4']) {
+        click(`${prefix}-select-chain${suffix}-controls-toggle-btn`);
+        click(`${prefix}-residue${suffix}-controls-toggle-btn`);
+      }
+      const buttons = ['', '2', '3', '4'].map(suffix => document.getElementById(`${prefix}-highlight-residue${suffix}-btn`)!);
+      const highlight = vi.mocked(structureUtils.highlightLociOnResidues);
+      const datasetKey = dataset === 'alignedto' ? 'alignedTo' : 'aligned';
+      const ref = dataset === 'alignedto' ? 'mock-ref-0' : 'mock-ref-1';
+      highlight.mockClear();
+      click(`${prefix}-highlight-chain2-btn`);
+      expect(buttons[0]).toHaveAttribute('aria-pressed', 'false');
+      expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
+      for (const plugin of [(globalThis as any).__mockPluginA, (globalThis as any).__mockPluginB]) {
+        expect(highlight).toHaveBeenCalledWith(plugin, ref, 'B', ['20'], { '20': '' }, 'hybrid');
+      }
+      expect(highlight.mock.calls.some(call => call[2] !== 'B')).toBe(false);
+      fireEvent.click(buttons[0]);
+      expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
+      highlight.mockClear();
+      fireEvent.click(buttons[1]);
+      expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
+      expect(buttons[1]).toHaveAttribute('aria-pressed', 'false');
+      expect(document.getElementById(`${prefix}-highlight-chain2-btn`)).toHaveAttribute('aria-pressed', 'false');
+      expect(highlight.mock.calls.map(call => call[2])).toEqual(['A', 'A']);
+      fireEvent.click(buttons[2]);
+      fireEvent.click(buttons[3]);
+      const saved = (globalThis as any).__getSessionState();
+      expect(saved.uiState.highlights[datasetKey].residueSelections).toEqual([
+        { index: 0, chainId: 'A' }, { index: 2, chainId: 'C' }, { index: 3, chainId: 'D' },
+      ]);
+      expect(saved.uiState.highlights[dataset === 'alignedto' ? 'aligned' : 'alignedTo'].residue).toBe(false);
+      click(`${prefix}-highlight-combined-selection-btn`);
+      for (const button of buttons) expect(button).toHaveAttribute('aria-pressed', 'true');
+      click(`${prefix}-highlight-combined-selection-btn`);
+      for (const button of buttons) expect(button).toHaveAttribute('aria-pressed', 'false');
+      await act(async () => load(saved, files));
+      expect((globalThis as any).__getSessionState().uiState.highlights[datasetKey]).toEqual(saved.uiState.highlights[datasetKey]);
+      delete saved.uiState.highlights[datasetKey].residueSelections;
+      await act(async () => load(saved, files));
+      expect((globalThis as any).__getSessionState().uiState.highlights[datasetKey].residueSelections).toEqual(
+        ['A', 'B', 'C', 'D'].map((chainId, index) => ({ index, chainId })));
+    },
+  );
+
+  it('preserves overlapping selections and the other dataset when one highlight is switched off', async () => {
+    render(<App />);
+    await screen.findByRole('banner');
+    const selection = {
+      chainId: 'A', residueIds: ['10', '20'], chainId2: 'A', residueIds2: ['20'],
+    };
+    await act(async () => (globalThis as any).__onSessionLoaded({
+      viewerA: { moleculeAlignedTo: { filename: '4ug0.cif' }, moleculeAligned: { filename: '6xu8.cif' } },
+      viewerB: { moleculeAlignedTo: { filename: '4ug0.cif' }, moleculeAligned: { filename: '6xu8.cif' } },
+      uiState: {
+        selections: { alignedTo: selection, aligned: { chainId: 'B', residueIds: ['10'] } },
+        highlights: {
+          alignedTo: { residue: true, residueSelections: [{ index: 0, chainId: 'A' }, { index: 1, chainId: 'A' }] },
+          aligned: { residue: true, residueSelections: [{ index: 0, chainId: 'B' }] },
+        },
+      },
+    }, { '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif') }));
+    const click = (id: string) => fireEvent.click(document.getElementById(id)!);
+    click('viewer-column-A-select-zoom-controls-toggle-btn');
+    click('viewer-column-A-alignedto-chain-controls-toggle-btn');
+    click('viewer-column-A-alignedto-select-chain-controls-toggle-btn');
+    click('viewer-column-A-alignedto-select-chain2-controls-toggle-btn');
+    const highlight = vi.mocked(structureUtils.highlightLociOnResidues);
+    highlight.mockClear();
+    click('viewer-column-A-alignedto-highlight-chain-btn');
+    expect(document.getElementById('viewer-column-A-alignedto-highlight-chain-btn')).toHaveAttribute('aria-pressed', 'false');
+    expect(document.getElementById('viewer-column-A-alignedto-highlight-chain2-btn')).toHaveAttribute('aria-pressed', 'true');
+    for (const plugin of [(globalThis as any).__mockPluginA, (globalThis as any).__mockPluginB]) {
+      expect(highlight).toHaveBeenCalledWith(plugin, 'mock-ref-0', 'A', ['20'], { '20': '' }, 'hybrid');
+      expect(highlight).toHaveBeenCalledWith(plugin, 'mock-ref-1', 'B', ['10'], { '10': '' }, 'hybrid');
+    }
+    expect(highlight.mock.calls.some(call => call[3].includes('10') && call[2] === 'A')).toBe(false);
+  });
+
   it('passes alignment data when loading Aligned (regression)', async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole('banner')).toBeInTheDocument());
@@ -1662,7 +1766,7 @@ describe('App integration: AlignedTo and Aligned loading', () => {
       aligned: 'L22-like',
     });
     expect(restoredSession.uiState.highlights).toEqual({
-      alignedTo: { subunit: true, chain: true, residue: true },
+      alignedTo: { subunit: true, chain: true, residue: true, residueSelections: [{ index: 0, chainId: 'A' }] },
       aligned: { subunit: true, chain: true, residue: false },
     });
     expect(restoredSession.uiState.inspectByViewer).toEqual({

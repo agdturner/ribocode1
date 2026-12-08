@@ -457,6 +457,32 @@ When modifying highlight/colour behavior:
 - Add both integration and E2E coverage, because highlight behavior can differ under mocked vs real browser rendering.
 - Commit authored documentation changes under `documentation/`; generated `docs/` output is ignored by Git.
 
+### Independent selection highlights
+
+Like inspection, highlighting belongs to each selection in `useChainSelections`,
+not to a shared dataset-level toggle. Reordering moves `highlightOn` with the
+selection; replacing a chain resets it. Chain and residue buttons for the same
+slot use the same native-aware controls. The combined Highlight button enables
+all eligible selections, or disables all active selections when all eligible
+ones are on.
+
+The highlight effect clears Ribocode's previous visual contribution and
+reapplies every active slot, including additional slots, in both viewers. This
+avoids a slot's removal erasing another slot's overlapping highlight.
+Keep dim-exclusion selections independent of highlight state: selecting a
+region still controls dimming even when its highlight is off.
+
+Mol* sequence selections remain tracked in `nativeResidueHighlights` and
+projected between viewers. The native-aware controls retain this mirroring
+instead of treating sequence selections as ordinary boolean toggles.
+Session saves store active slot indices and chain IDs in
+`highlights.*.residueSelections`, alongside the native selection records.
+Older sessions with only `highlights.*.residue: true` activate all occupied
+slots, matching their previous dataset-wide behaviour.
+
+Unlike the native inspection focus manager, highlights can cover multiple
+structures in one viewer. No split-view restriction is needed for highlighting.
+
 ## Inspection and Mol* Focus
 
 Inspection is distinct from marker highlighting. Ribocode's inspection helpers
