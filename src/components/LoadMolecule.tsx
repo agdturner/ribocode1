@@ -256,14 +256,14 @@ const getResidueBulkSelectTooltip = (
 };
 
 const getResidueTypeToggleTooltip = (
-    actionLabel: 'Add' | 'Remove',
+    actionLabel: 'Select' | 'Clear',
     type: string,
     slot: string,
     disabled: boolean
 ): string =>
     disabled
         ? `Disabled until residue type selection is available for ${slot}.`
-        : `${actionLabel} all ${type} residues in ${slot}.`;
+        : `${actionLabel} ${type} residues, keeping other selected residues.`;
 
 const getResidueTypeDetailsTooltip = (
     slot: string,
@@ -1145,7 +1145,7 @@ interface LoadDataRowProps {
                         {residueTypeBucketsSlot.map(({ type, residueIds, count }) => {
                             const selectedSet = new Set(selectedResidueIdsSlot);
                             const allSelected = residueIds.length > 0 && residueIds.every(id => selectedSet.has(id));
-                            const actionLabel = allSelected ? 'Remove' : 'Add';
+                            const actionLabel = allSelected ? 'Clear' : 'Select';
                             const btnIdSafeType = type.replace(/[^A-Za-z0-9_-]/g, '_');
                             const detailsKey = `${slot || '1'}:${type}`;
                             const detailsExpanded = Boolean(expandedResidueTypeDetails[detailsKey]);
@@ -1157,7 +1157,7 @@ interface LoadDataRowProps {
                                         className="msp-btn msp-form-control"
                                         id={`${idPrefix}-residue${slot}-type-toggle-${btnIdSafeType}-btn`}
                                         disabled={residueSelectDisabled || residueIds.length === 0}
-                                        title={getResidueTypeToggleTooltip(actionLabel as 'Add' | 'Remove', type, slotLabel, residueSelectDisabled || residueIds.length === 0)}
+                                        title={getResidueTypeToggleTooltip(actionLabel, type, slotLabel, residueSelectDisabled || residueIds.length === 0)}
                                         onClick={() => {
                                             const nextSet = new Set(selectedResidueIdsSlot);
                                             if (allSelected) {
@@ -1195,6 +1195,7 @@ interface LoadDataRowProps {
                                                         key={residueId}
                                                         htmlFor={`${idPrefix}-residue${slot}-type-${btnIdSafeType}-residue-${residueIdSafe}-chk`}
                                                         style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                                                        title={`${selectedSet.has(residueId) ? 'Clear' : 'Select'} ${residueLabel}, keeping other selected residues.`}
                                                     >
                                                         <input
                                                             id={`${idPrefix}-residue${slot}-type-${btnIdSafeType}-residue-${residueIdSafe}-chk`}

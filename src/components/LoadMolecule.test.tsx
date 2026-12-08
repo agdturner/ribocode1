@@ -791,8 +791,9 @@ describe('LoadDataRow', () => {
         );
         expect(document.getElementById('test-viewer-a-residue-type-toggle-ALA-btn')).toHaveAttribute(
             'title',
-            'Add all ALA residues in Select 1.'
+            'Select ALA residues, keeping other selected residues.'
         );
+        expect(document.getElementById('test-viewer-a-residue-type-toggle-ALA-btn')).toHaveTextContent('Select');
         expect(document.getElementById('test-viewer-a-residue-type-details-ALA-btn')).toHaveAttribute(
             'title',
             'Show ALA residue details for Select 1.'
@@ -830,6 +831,8 @@ describe('LoadDataRow', () => {
         const alaResidue2Checkbox = document.getElementById('test-viewer-a-residue-type-ALA-residue-2-chk') as HTMLInputElement;
         expect(alaResidue1Checkbox.checked).toBe(true);
         expect(alaResidue2Checkbox.checked).toBe(false);
+        expect(alaResidue1Checkbox.closest('label')?.getAttribute('title')).toMatch(/^Clear .+, keeping other selected residues\.$/);
+        expect(alaResidue2Checkbox.closest('label')?.getAttribute('title')).toMatch(/^Select .+, keeping other selected residues\.$/);
         fireEvent.click(alaResidue2Checkbox);
         expect(onSelectResidueIds).toHaveBeenLastCalledWith(['1', '2']);
     });
