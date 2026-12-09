@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { download } from 'molstar/lib/mol-util/download';
 import type { ChainSelection } from '../hooks/useChainSelections';
-import { MOVIE_FPS, nextFrame, renderComparisonMovie } from '../utils/comparisonMovie';
+import { nextFrame, renderComparisonMovie } from '../utils/comparisonMovie';
+import { isMovieFrameRate, isMovieResolution, MOVIE_FRAME_RATES, MOVIE_RESOLUTIONS, type MovieExportSettings } from '../utils/comparisonMovieSettings';
 import {
     applyComparisonTour, buildTourTimeline, DEFAULT_TOUR_STOP_SECONDS, prepareComparisonTour, restoreComparisonTour, selectedTourStops,
     TOUR_MOTIONS, TOUR_PAUSE_SECONDS, TOUR_STOP_SECONDS, tourSeconds, type TourMotion, type TourStopInput, type TourStopPlan,
@@ -22,11 +23,13 @@ interface Props {
     /** Per-stop motions and durations, kept by the caller so they persist while the panel is closed. */
     plans: TourStopPlan[];
     onPlansChange: (plans: TourStopPlan[]) => void;
+    exportSettings: MovieExportSettings;
+    onExportSettingsChange: (settings: MovieExportSettings) => void;
     disabled?: boolean;
     onRunningChange: (running: boolean) => void;
 }
 
-export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, plans, onPlansChange, disabled = false, onRunningChange }: Props) {
+export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, plans, onPlansChange, exportSettings, onExportSettingsChange, disabled = false, onRunningChange }: Props) {
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState('');
     const [error, setError] = useState('');
@@ -120,7 +123,7 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
             const apply = (phase: number) => applyComparisonTour(viewers, prepared, timeline, phase);
             if (exportMovie) {
                 const blob = await renderComparisonMovie(viewers, seconds, abort.signal,
-                    (done, total) => setStatus(`Rendering frame ${done} of ${total}...`), datasetNames, apply);
+                    (done, total) => setStatus(`Rendering frame ${done} of ${total}...`), datasetNames, apply, exportSettings);
                 if (!abort.signal.aborted) {
                     download(blob, 'ribocode-residue-tour.mp4');
                     setStatus('Movie rendered. Your download should start shortly.');
@@ -173,7 +176,7 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
 
     return <section aria-label="Tour selected">
         <h3>Tour selected</h3>
-        <p>Visits the currently selected residues in corresponding selection slots, in order. Each stop realigns the Aligned dataset, zooms in, runs the ticked motions (orbit horizontal, orbit vertical, then fly along axis) and zooms out; a stop with no motions ticked pauses for {TOUR_PAUSE_SECONDS} seconds. Movement changes the alignment, not molecular shape. Atoms are paired by order as in Align Residues, not by biological correspondence. Export is a 720 × 392 MP4 at {MOVIE_FPS} fps.</p>
+        <p>Visits the currently selected residues in corresponding selection slots, in order. Each stop realigns the Aligned dataset, zooms in, runs the ticked motions (orbit horizontal, orbit vertical, then fly along axis) and zooms out; a stop with no motions ticked pauses for {TOUR_PAUSE_SECONDS} seconds. Movement changes the alignment, not molecular shape. Atoms are paired by order as in Align Residues, not by biological correspondence.</p>
         {selectionError ? <p role="status">{selectionError}</p> : <ol aria-label="Movie stops">{stops.map((stop, index) => {
             const plan = stopPlans[index];
             const name = `Stop ${index + 1}`;
@@ -192,6 +195,28 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
             </li>;
         })}</ol>}
         {!selectionError && stops.length > 0 && <p>Total duration: {totalSeconds} seconds, including {tourSeconds([])} seconds to restore the initial view.</p>}
+        <fieldset disabled={busy}>
+            <legend>MP4 export settings</legend>
+            <label>Export resolution{' '}
+                <select value={exportSettings.resolution} onChange={event => {
+                    const resolution = event.target.value;
+                    if (isMovieResolution(resolution)) onExportSettingsChange({ ...exportSettings, resolution });
+                    else setError('Unsupported movie export resolution.');
+                }}>
+                    {Object.entries(MOVIE_RESOLUTIONS).map(([key, preset]) => <option key={key} value={key}>{preset.label} ({preset.width} × {preset.height})</option>)}
+                </select>
+            </label>{' '}
+            <label>Frame rate{' '}
+                <select value={exportSettings.fps} onChange={event => {
+                    const fps = Number(event.target.value);
+                    if (isMovieFrameRate(fps)) onExportSettingsChange({ ...exportSettings, fps });
+                    else setError('Unsupported movie export frame rate.');
+                }}>
+                    {MOVIE_FRAME_RATES.map(fps => <option key={fps} value={fps}>{fps} fps ({fps === 12 ? 'faster export' : 'smoother motion'})</option>)}
+                </select>
+            </label>
+            <p>Export only; preview and stop durations are unchanged. High renders 4 times as many pixels and Very high 9 times as many as Standard. 24 fps renders twice as many frames as 12 fps. Higher settings take longer and use more memory, especially for long tours.</p>
+        </fieldset>
         <button type="button" disabled={disabled || busy || !stops.length || !viewerA || !viewerB} onClick={() => void run(false)}>Preview residue tour</button>{' '}
         <button type="button" disabled={disabled || busy || !stops.length || !viewerA || !viewerB} onClick={() => void run(true)}>Export residue tour MP4</button>
         {reports.length > 0 && <ul aria-label="Residue tour alignment reports">{reports.map((report, index) => <li key={index}>{report}</li>)}</ul>}

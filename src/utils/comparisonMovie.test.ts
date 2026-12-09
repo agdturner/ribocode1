@@ -3,6 +3,7 @@ import { Vec3 } from 'molstar/lib/mol-math/linear-algebra';
 import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { vi } from 'vitest';
 import { movieHeader, orbitSnapshot, renderComparisonMovie } from './comparisonMovie';
+import { MOVIE_FRAME_RATES, MOVIE_RESOLUTIONS, type MovieResolution } from './comparisonMovieSettings';
 
 describe('comparison movie orbit', () => {
     const snapshot = {
@@ -24,7 +25,9 @@ describe('comparison movie orbit', () => {
     });
 
     describe('comparison movie export', () => {
-        it.each([false, true])('finalizes and deletes the encoder after rendering (cancelled: %s)', async cancelled => {
+        const cases = (Object.keys(MOVIE_RESOLUTIONS) as MovieResolution[]).flatMap(resolution =>
+            MOVIE_FRAME_RATES.flatMap(fps => [false, true].map(cancelled => ({ resolution, fps, cancelled }))));
+        it.each(cases)('renders $resolution at $fps fps and cleans up (cancelled: $cancelled)', async ({ resolution, fps, cancelled }) => {
             const abort = new AbortController();
             const encoder = {
                 initialize: vi.fn(), finalize: vi.fn(), delete: vi.fn(), addFrameRgba: vi.fn(),
@@ -41,6 +44,8 @@ describe('comparison movie orbit', () => {
                 fillRect: vi.fn(), putImageData: vi.fn(), fillText: vi.fn(),
                 getImageData: vi.fn(() => ({ data: new Uint8ClampedArray(4) })),
             };
+            const apply = vi.fn((): [string, string] => ['CU', 'CP']);
+            const progress = vi.fn(() => { if (cancelled) abort.abort(); });
             vi.stubGlobal('HME', { createH264MP4Encoder: () => Promise.resolve(encoder) });
             vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
             vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
@@ -48,12 +53,18 @@ describe('comparison movie orbit', () => {
                 return 1;
             });
             try {
-                const result = renderComparisonMovie(viewers, 1 / 12, abort.signal, () => {
-                    if (cancelled) abort.abort();
-                }, ['', ''], () => ['', '']);
+                const result = renderComparisonMovie(viewers, 1, abort.signal, progress, ['', ''], apply, { resolution, fps });
                 if (cancelled) await expect(result).rejects.toMatchObject({ name: 'AbortError' });
                 else await expect(result).resolves.toMatchObject({ type: 'video/mp4', size: 3 });
-                expect(encoder.addFrameRgba).toHaveBeenCalledTimes(1);
+                const { width, height, scale } = MOVIE_RESOLUTIONS[resolution];
+                expect(encoder).toMatchObject({ width, height, frameRate: fps, quantizationParameter: 20 });
+                expect(pass.getImageData).toHaveBeenCalledWith(expect.anything(), width / 2, width / 2);
+                expect(context.putImageData).toHaveBeenCalledWith(expect.anything(), width / 2, 32 * scale);
+                expect(context).toMatchObject({ font: `${16 * scale}px sans-serif` });
+                expect(context.fillText).toHaveBeenCalledWith('Aligned: CP', width / 2 + 10 * scale, 22 * scale, width / 2 - 20 * scale);
+                expect(encoder.addFrameRgba).toHaveBeenCalledTimes(cancelled ? 1 : fps);
+                expect(progress).toHaveBeenLastCalledWith(cancelled ? 1 : fps, fps);
+                expect(apply).toHaveBeenLastCalledWith(cancelled ? 0 : (fps - 1) / fps);
                 expect(encoder.finalize).toHaveBeenCalledTimes(1);
                 expect(encoder.delete).toHaveBeenCalledTimes(1);
                 expect(encoder.finalize.mock.invocationCallOrder[0]).toBeLessThan(encoder.delete.mock.invocationCallOrder[0]);

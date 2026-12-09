@@ -7,8 +7,9 @@ import ComparisonTour from './ComparisonTour';
 import { nextFrame, renderComparisonMovie } from '../utils/comparisonMovie';
 import { download } from 'molstar/lib/mol-util/download';
 import { applyComparisonTour, prepareComparisonTour, restoreComparisonTour, type PreparedTour, type TourStopPlan } from '../utils/comparisonTour';
+import { DEFAULT_MOVIE_EXPORT_SETTINGS, type MovieExportSettings } from '../utils/comparisonMovieSettings';
 
-vi.mock('../utils/comparisonMovie', () => ({ MOVIE_FPS: 12, nextFrame: vi.fn(() => Promise.resolve(0)), renderComparisonMovie: vi.fn() }));
+vi.mock('../utils/comparisonMovie', () => ({ nextFrame: vi.fn(() => Promise.resolve(0)), renderComparisonMovie: vi.fn() }));
 vi.mock('../utils/comparisonTour', async importOriginal => ({
     ...await importOriginal<typeof import('../utils/comparisonTour')>(),
     prepareComparisonTour: vi.fn(),
@@ -24,10 +25,11 @@ function viewer(): PluginUIContext {
     });
 }
 
-function Tour(props: Omit<ComponentProps<typeof ComparisonTour>, 'plans' | 'onPlansChange'> & { initialPlans?: TourStopPlan[] }) {
+function Tour(props: Omit<ComponentProps<typeof ComparisonTour>, 'plans' | 'onPlansChange' | 'exportSettings' | 'onExportSettingsChange'> & { initialPlans?: TourStopPlan[] }) {
     const { initialPlans = [], ...rest } = props;
     const [plans, setPlans] = useState(initialPlans);
-    return <ComparisonTour {...rest} plans={plans} onPlansChange={setPlans} />;
+    const [exportSettings, setExportSettings] = useState<MovieExportSettings>(DEFAULT_MOVIE_EXPORT_SETTINGS);
+    return <ComparisonTour {...rest} plans={plans} onPlansChange={setPlans} exportSettings={exportSettings} onExportSettingsChange={setExportSettings} />;
 }
 
 describe('residue tour controls', () => {
@@ -94,8 +96,16 @@ describe('residue tour controls', () => {
         vi.mocked(download).mockClear();
         const { prepared, onRunningChange } = renderRunnableTour();
 
+        expect(screen.getByLabelText('Export resolution')).toHaveValue('standard');
+        expect(screen.getByLabelText('Frame rate')).toHaveValue('12');
+        fireEvent.change(screen.getByLabelText('Export resolution'), { target: { value: 'very-high' } });
+        fireEvent.change(screen.getByLabelText('Frame rate'), { target: { value: '24' } });
+        expect(screen.getByText(/Total duration: 52 seconds/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Export residue tour MP4' }));
         await waitFor(() => expect(finishExport).toBeDefined());
+        expect(vi.mocked(renderComparisonMovie).mock.lastCall?.[6]).toEqual({ resolution: 'very-high', fps: 24 });
+        expect(screen.getByLabelText('Export resolution')).toBeDisabled();
+        expect(screen.getByLabelText('Frame rate')).toBeDisabled();
         expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }));
         expect(signal?.aborted).toBe(true);
@@ -159,7 +169,8 @@ describe('residue tour controls', () => {
         render(<ComparisonTour viewerA={viewer()} viewerB={viewer()} refs={[[ 'a', 'b' ], [ 'c', 'd' ]]} datasetNames={['6XU6', '6XU8']}
             reference={[{ chainId: 'CU', residueIds: ['194'] }, { chainId: 'CP', residueIds: ['2'] }]}
             moving={[{ chainId: 'CU', residueIds: ['193'] }, { chainId: 'CP', residueIds: ['3'] }]}
-            plans={[{ motions: ['vertical'], seconds: 96 }]} onPlansChange={onPlansChange} onRunningChange={vi.fn()} />);
+            plans={[{ motions: ['vertical'], seconds: 96 }]} onPlansChange={onPlansChange} onRunningChange={vi.fn()}
+            exportSettings={DEFAULT_MOVIE_EXPORT_SETTINGS} onExportSettingsChange={vi.fn()} />);
         expect(screen.getByLabelText('Stop 1: Orbit horizontal')).not.toBeChecked();
         expect(screen.getByLabelText('Stop 1: Orbit vertical')).toBeChecked();
         expect(screen.getByLabelText('Stop 1 duration (seconds)')).toHaveValue('96');

@@ -4,9 +4,9 @@ import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { SyncRuntimeContext } from 'molstar/lib/mol-task/execution/synchronous';
 import type { H264MP4Encoder } from 'h264-mp4-encoder';
 import encoderUrl from 'h264-mp4-encoder/embuild/dist/h264-mp4-encoder.web.js?url';
+import { DEFAULT_MOVIE_EXPORT_SETTINGS, isMovieFrameRate, isMovieResolution, MOVIE_RESOLUTIONS, type MovieExportSettings } from './comparisonMovieSettings';
 
 export type OrbitAxis = 'horizontal' | 'vertical';
-export const MOVIE_FPS = 12;
 
 export function orbitSnapshot(snapshot: Camera.Snapshot, axis: OrbitAxis, phase: number): Camera.Snapshot {
     const direction = Vec3.sub(Vec3(), snapshot.position, snapshot.target);
@@ -63,19 +63,24 @@ export async function renderComparisonMovie(
     onProgress: (completed: number, total: number) => void,
     datasetNames: [string, string],
     applyFrame: (phase: number) => [string, string],
+    settings: MovieExportSettings = DEFAULT_MOVIE_EXPORT_SETTINGS,
 ): Promise<Blob> {
-    const fps = MOVIE_FPS;
-    const size = 360;
-    const header = 32;
+    if (!isMovieResolution(settings.resolution) || !isMovieFrameRate(settings.fps)) throw new Error('Unsupported movie export settings.');
+    if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('Movie duration must be positive and finite.');
+    const { fps } = settings;
+    const { scale, width, height } = MOVIE_RESOLUTIONS[settings.resolution];
+    const size = width / 2;
+    const header = height - size;
     const frameCount = Math.round(seconds * fps);
+    if (frameCount < 1) throw new Error('Movie duration must include at least one frame.');
     const passes = viewers.map(viewer => {
         const pass = viewer.helpers.viewportScreenshot?.imagePass;
         if (!pass) throw new Error('A viewer does not support image export.');
         return pass;
     });
     const canvas = document.createElement('canvas');
-    canvas.width = size * 2;
-    canvas.height = size + header;
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Unable to create the movie composition canvas.');
     const factory = await loadEncoder();
@@ -107,9 +112,9 @@ export async function renderComparisonMovie(
             context.putImageData(left, 0, header);
             context.putImageData(right, size, header);
             context.fillStyle = '#fff';
-            context.font = '16px sans-serif';
-            context.fillText(movieHeader(datasetNames[0], 'AlignedTo', labels[0]), 10, 22, size - 20);
-            context.fillText(movieHeader(datasetNames[1], 'Aligned', labels[1]), size + 10, 22, size - 20);
+            context.font = `${16 * scale}px sans-serif`;
+            context.fillText(movieHeader(datasetNames[0], 'AlignedTo', labels[0]), 10 * scale, 22 * scale, size - 20 * scale);
+            context.fillText(movieHeader(datasetNames[1], 'Aligned', labels[1]), size + 10 * scale, 22 * scale, size - 20 * scale);
             encoder.addFrameRgba(context.getImageData(0, 0, canvas.width, canvas.height).data);
             onProgress(frame + 1, frameCount);
             await nextFrame();

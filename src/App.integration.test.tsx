@@ -1038,7 +1038,7 @@ describe('App integration: AlignedTo and Aligned loading', () => {
           alignedTo: { chainId: 'A', residueIds: ['10'], residueId: '10' },
           aligned: { chainId: 'B', residueIds: ['20'], residueId: '20' },
         },
-        movie: { open: true, stops: [{ motions: ['vertical', 'fly'], seconds: 96 }] },
+        movie: { open: true, stops: [{ motions: ['vertical', 'fly'], seconds: 96 }], exportSettings: { resolution: 'high', fps: 24 } },
       },
     };
     await onSessionLoaded(session, { '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif') });
@@ -1047,23 +1047,34 @@ describe('App integration: AlignedTo and Aligned loading', () => {
     expect(stopVertical).toBeChecked();
     expect(screen.getByLabelText('Stop 1: Orbit horizontal')).not.toBeChecked();
     expect(screen.getByLabelText('Stop 1 duration (seconds)')).toHaveValue('96');
+    expect(screen.getByLabelText('Export resolution')).toHaveValue('high');
+    expect(screen.getByLabelText('Frame rate')).toHaveValue('24');
 
     // Settings persist while the panel is closed and reopened.
     fireEvent.change(screen.getByLabelText('Stop 1 duration (seconds)'), { target: { value: '24' } });
+    fireEvent.change(screen.getByLabelText('Export resolution'), { target: { value: 'very-high' } });
     fireEvent.click(screen.getByRole('button', { name: 'Movie', exact: true } as any));
     await waitFor(() => expect(screen.queryByLabelText('Stop 1 duration (seconds)')).not.toBeInTheDocument());
     expect((globalThis as any).__getSessionState().uiState.movie).toEqual({
       open: false, stops: [{ motions: ['vertical', 'fly'], seconds: 24 }],
+      exportSettings: { resolution: 'very-high', fps: 24 },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Movie', exact: true } as any));
     expect(await screen.findByLabelText('Stop 1 duration (seconds)')).toHaveValue('24');
+    expect(screen.getByLabelText('Export resolution')).toHaveValue('very-high');
+    expect(screen.getByLabelText('Frame rate')).toHaveValue('24');
     expect((globalThis as any).__getSessionState().uiState.movie.open).toBe(true);
 
     // Sessions without movie settings reset to defaults.
     await onSessionLoaded({ ...session, uiState: { selections: session.uiState.selections } },
       { '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif') });
     await waitFor(() => expect(screen.queryByLabelText('Stop 1 duration (seconds)')).not.toBeInTheDocument());
-    expect((globalThis as any).__getSessionState().uiState.movie).toEqual({ open: false, stops: [] });
+    expect((globalThis as any).__getSessionState().uiState.movie).toEqual({ open: false, stops: [], exportSettings: { resolution: 'standard', fps: 12 } });
+
+    await onSessionLoaded({ ...session, uiState: { ...session.uiState, movie: { open: true, stops: session.uiState.movie.stops } } },
+      { '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif') });
+    expect(await screen.findByLabelText('Export resolution')).toHaveValue('standard');
+    expect(screen.getByLabelText('Frame rate')).toHaveValue('12');
   });
 
   it('does not mirror inspect to a hidden dataset in the opposite viewer (regression)', async () => {
