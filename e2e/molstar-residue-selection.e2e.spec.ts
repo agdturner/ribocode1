@@ -3,8 +3,8 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
  * @author Copilot, Andy Turner
- * @version 1.0.0
- * @lastModified 2026-06-11
+ * @version 1.0.1
+ * @lastModified 2026-12-09
  */
 import { expect, test, type Page } from '@playwright/test';
 import path from 'path';
@@ -192,7 +192,7 @@ test('Mol* and Ribocode synchronize additions and removals on the same chain', a
   const residueHighlight = viewer.locator('#viewer-column-A-alignedto-highlight-residue-btn');
   const chainHighlight = viewer.locator('#viewer-column-A-alignedto-highlight-chain-btn');
   await expect(residueHighlight).toHaveAttribute('aria-pressed', 'true');
-  await expect(chainHighlight).toHaveAttribute('aria-pressed', 'false');
+  await expect(chainHighlight).toHaveAttribute('aria-pressed', 'true');
 
   const val = sequence.locator('[data-seqid="1"]').filter({ hasText: 'V' });
   await val.click();
@@ -207,7 +207,7 @@ test('Mol* and Ribocode synchronize additions and removals on the same chain', a
   await expect(valList.getByRole('checkbox', { checked: true })).toHaveCount(1);
   await expect(viewer.getByTestId('viewer-column-A-chain-table-row-CU')).toHaveClass(/\bselected\b/);
   await expect(residueHighlight).toHaveAttribute('aria-pressed', 'true');
-  await expect(chainHighlight).toHaveAttribute('aria-pressed', 'false');
+  await expect(chainHighlight).toHaveAttribute('aria-pressed', 'true');
 
   const ile = sequence.locator('[data-seqid="2"]').filter({ hasText: 'I' });
   await viewer.locator('#viewer-column-A-alignedto-residue-type-details-ILE-btn').click();
@@ -254,12 +254,15 @@ test('Mol* and Ribocode synchronize additions and removals on the same chain', a
 
   await phe.click();
   await expect(phe).toHaveClass(/msp-sequence-residue-selected/);
+  await expect(residueHighlight).toHaveAttribute('aria-pressed', 'true');
+  await expect(chainHighlight).toHaveAttribute('aria-pressed', 'true');
   await expect(ileResidue).not.toBeChecked();
   await phe.click();
   await expect(phe).not.toHaveClass(/msp-sequence-residue-selected/);
   await expect(viewer.getByTestId('viewer-column-A-chain-table-row-CU')).toHaveClass(/\bselected\b/);
   await expect(residue).not.toBeChecked();
   await expect(residueHighlight).toHaveAttribute('aria-pressed', 'false');
+  await expect(chainHighlight).toHaveAttribute('aria-pressed', 'false');
   await expect(viewer.locator('#viewer-column-A-alignedto-residue-select option:checked')).toHaveCount(0);
 });
 

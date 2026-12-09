@@ -1,6 +1,10 @@
 # Change Log
 A chronological version based list of changes.
 
+## [Unreleased]
+
+- Correct the Mol* residue-selection E2E test to expect chain and residue Highlight buttons for the same selection to share their on/off state, including after native residue picks and removals. No application behaviour changes.
+
 ## [v0.29.0]
 
 - Colour inspection carbon atoms using the dataset's active chain or residue theme, including the inspected target and nearby surroundings. Other atoms retain element colours and interaction indicators retain interaction-type colours. Open inspections update when themes are changed or edited.
