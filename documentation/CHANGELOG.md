@@ -1,8 +1,9 @@
 # Change Log
 A chronological version based list of changes.
 
-## [Unreleased]
+## [v0.30.0]
 
+- Add movie export resolution presets: Standard (720 × 392), High (1440 × 784) and Very high (2160 × 1176), rendered at native resolution with scaled headers. Add 12 / 24 fps export choices without changing preview or stop durations. Settings persist through panel closing and session save/load; older sessions retain Standard / 12 fps defaults.
 - Correct the Mol* residue-selection E2E test to expect chain and residue Highlight buttons for the same selection to share their on/off state, including after native residue picks and removals. No application behaviour changes.
 
 ## [v0.29.0]
