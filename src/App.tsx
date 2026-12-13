@@ -6324,8 +6324,10 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const lastChainRealignMetricsRef = useRef<ChainRealignMetrics | null>(null);
     const lastResidueRealignMetricsRef = useRef<ResidueRealignMetrics | null>(null);
     const lastResidueRealignDebugRef = useRef<ResidueRealignDebugStatus>({ phase: 'idle', timestamp: Date.now() });
-    const experimentalMultiChain = typeof window !== 'undefined'
-        && new URLSearchParams(window.location.search).get('experimentalMultiChainAlignment') === '1';
+    const multiChainFitRequested = [
+        selectedChainIdAlignedTo2, selectedChainIdAlignedTo3, ...selectedChainIdsAlignedToExtra,
+        selectedChainIdAligned2, selectedChainIdAligned3, ...selectedChainIdsAlignedExtra,
+    ].some(Boolean);
 
     useEffect(() => {
         realignTransformCacheRef.current = {};
@@ -6433,8 +6435,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
 
     // Realign handler using selected chains
     const handleRealignToChains = () => {
-        if ((realignmentExists && !experimentalMultiChain) || (experimentalMultiChain && experimentalChainInFlightRef.current)) return;
-        if (experimentalMultiChain) {
+        if ((realignmentExists && !multiChainFitRequested) || (multiChainFitRequested && experimentalChainInFlightRef.current)) return;
+        if (multiChainFitRequested) {
             setExperimentalChainReport(null);
             setExperimentalChainError(null);
             lastChainRealignMetricsRef.current = null;
@@ -6442,13 +6444,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         const pluginA = viewerA.ref.current;
         if (!pluginA) {
             console.warn('Viewer A not initialized.');
-            if (experimentalMultiChain) setExperimentalChainError('Viewer A is not initialized.');
+            if (multiChainFitRequested) setExperimentalChainError('Viewer A is not initialized.');
             return;
         }
         // Step 1: Extract atom data for selected chains in both structures
         if (!structureRefAAlignedTo || !selectedChainIdAlignedTo) {
             console.warn('Viewer A, structure, or chain not selected.');
-            if (experimentalMultiChain) setExperimentalChainError('Select a reference structure and chain.');
+            if (multiChainFitRequested) setExperimentalChainError('Select a reference structure and a chain in slot 1.');
             return;
         }
         // Get objects
@@ -6458,7 +6460,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         if (ENABLE_REALIGN_DIAGNOSTICS) console.info('structureAlignedTo:', structureAlignedTo);
         if (!viewerA.moleculeAlignedTo) {
             console.warn('Viewer A moleculeAlignedTo not available.');
-            if (experimentalMultiChain) setExperimentalChainError('The reference molecule is not available.');
+            if (multiChainFitRequested) setExperimentalChainError('The reference molecule is not available.');
             return;
         }
         const structureAligned = pluginA.managers.structure.hierarchy.current.structures.find(
@@ -6467,7 +6469,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         if (ENABLE_REALIGN_DIAGNOSTICS) console.info('structureAligned:', structureAligned);
         if (!structureAlignedTo || !structureAligned) {
             console.warn('Could not find structure objects for selected refs.');
-            if (experimentalMultiChain) setExperimentalChainError('The selected structure objects are not available.');
+            if (multiChainFitRequested) setExperimentalChainError('The selected structure objects are not available.');
             return;
         }
         // Get model from first unit in structure object
@@ -6475,17 +6477,30 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         const modelAligned = structureAligned?.units?.[0]?.model;
         if (!modelAlignedTo || !modelAligned) {
             console.warn('Could not find models in structures.');
-            if (experimentalMultiChain) setExperimentalChainError('The selected structures have no models.');
+            if (multiChainFitRequested) setExperimentalChainError('The selected structures have no models.');
             return;
         }
-        const selectedChainPairs = [
-            { alignedTo: selectedChainIdAlignedTo, aligned: selectedChainIdAligned },
-            { alignedTo: selectedChainIdAlignedTo2, aligned: selectedChainIdAligned2 },
-        ].filter((pair) => !!pair.alignedTo && !!pair.aligned) as Array<{ alignedTo: string; aligned: string }>;
+        let selectedChainPairs: Array<{ alignedTo: string; aligned: string }>;
+        try {
+            selectedChainPairs = multiChainFitRequested
+                ? selectedExperimentalChainPairs(
+                    [selectedChainIdAlignedTo, selectedChainIdAlignedTo2, selectedChainIdAlignedTo3, ...selectedChainIdsAlignedToExtra],
+                    [selectedChainIdAligned, selectedChainIdAligned2, selectedChainIdAligned3, ...selectedChainIdsAlignedExtra]
+                ).map(pair => ({ alignedTo: pair.referenceChain, aligned: pair.movingChain }))
+                : [
+                    { alignedTo: selectedChainIdAlignedTo, aligned: selectedChainIdAligned },
+                    { alignedTo: selectedChainIdAlignedTo2, aligned: selectedChainIdAligned2 },
+                ].filter((pair): pair is { alignedTo: string; aligned: string } => !!pair.alignedTo && !!pair.aligned);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            console.error('Multi-chain selection is invalid:', err);
+            setExperimentalChainError(message);
+            return;
+        }
 
         if (selectedChainPairs.length === 0) {
             console.warn('No valid chain pair selected for realignment.');
-            if (experimentalMultiChain) setExperimentalChainError('Select a chain in the first slot on both sides.');
+            if (multiChainFitRequested) setExperimentalChainError('Select at least one complete chain pair.');
             return;
         }
 
@@ -6541,13 +6556,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 alignedToFiniteAtomCount: alignedToSummary.finiteAtomCount,
                 alignedFiniteAtomCount: alignedSummary.finiteAtomCount,
             });
-            if (experimentalMultiChain) setExperimentalChainError('One or both selections contain no finite atom coordinates.');
+            if (multiChainFitRequested) setExperimentalChainError('One or both selections contain no finite atom coordinates.');
             return;
         }
 
         try {
             let experimental: ReturnType<typeof fitExperimentalMultiChain> | null = null;
-            if (experimentalMultiChain) {
+            if (multiChainFitRequested) {
                 const pairs = selectedExperimentalChainPairs(
                     [selectedChainIdAlignedTo, selectedChainIdAlignedTo2, selectedChainIdAlignedTo3, ...selectedChainIdsAlignedToExtra],
                     [selectedChainIdAligned, selectedChainIdAligned2, selectedChainIdAligned3, ...selectedChainIdsAlignedExtra]
@@ -6862,6 +6877,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             })().catch(err => {
                 console.error('Chain realignment failed:', err);
                 if (experimental) {
+                    experimentalChainInFlightRef.current = false;
                     setExperimentalChainError(`Applying the fit failed and may have partially changed the viewers. Reload the structures before retrying. ${err instanceof Error ? err.message : String(err)}`);
                     lastChainRealignMetricsRef.current = null;
                 }
@@ -6869,7 +6885,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             if (ENABLE_REALIGN_DIAGNOSTICS) console.info('Realignment applied to Viewer A and B models.');
         } catch (err) {
             console.error('Alignment error:', err);
-            if (experimentalMultiChain) setExperimentalChainError(err instanceof Error ? err.message : String(err));
+            if (multiChainFitRequested) setExperimentalChainError(err instanceof Error ? err.message : String(err));
         }
     };
 
@@ -8762,7 +8778,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         selectedChainIdAlignedTo={selectedChainIdAlignedTo}
                         selectedChainIdAligned={selectedChainIdAligned}
                         chainRealignSummary={chainRealignSummary}
-                        realignmentExists={experimentalMultiChain ? false : realignmentExists}
+                        realignmentExists={multiChainFitRequested ? false : realignmentExists}
                         handleRealignToChains={handleRealignToChains}
                         canRealignToResidues={canRealignToResidues}
                         residueRealignmentExists={residueRealignmentExists}
@@ -8794,12 +8810,12 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         onExportSettingsChange={setMovieExportSettings}
                         onRunningChange={setIsComparisonMovieRunning}
                     />}
-                    {experimentalMultiChain && (
-                        <section aria-label="Experimental multi-chain alignment report" role="status">
-                            <h3>Experimental multi-chain alignment</h3>
+                    {(multiChainFitRequested || experimentalChainReport || experimentalChainError) && (
+                        <section aria-label="Multi-chain alignment report" role="status">
+                            <h3>Multi-chain alignment</h3>
                             {!experimentalChainReport && !experimentalChainError &&
-                                <p>Experimental mode is active. Select chain pairs and use Align Chains to fit them.</p>}
-                            {experimentalChainError && <p>Experimental fit error: {experimentalChainError}</p>}
+                                <p>All selected chain pairs will be fitted together using residue correspondence.</p>}
+                            {experimentalChainError && <p>Fit error: {experimentalChainError}</p>}
                             {experimentalChainReport && <>
                                 <p>Equal weight per anchor pair. Shared residue keys do not establish sequence correspondence;
                                     even mismatched chains can pass the minimum match count. Inspect coverage and RMSD.
@@ -8807,7 +8823,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                 {experimentalChainReport.some(row => row.unknownInsertionPairs > 0) &&
                                     <p><strong>Warning:</strong> Unknown insertion codes were treated as blank. These matches may be incorrect; inspect the structures before relying on this fit.</p>}
                                 {experimentalChainReport.some(row => row.correspondence === 'protein-sequence') &&
-                                    <p><strong>Warning:</strong> Sequence-derived matches are experimental; agreement between forward and reverse alignments does not prove unique or biological correspondence. Inspect coverage and fit quality, especially in repetitive or divergent regions.</p>}
+                                    <p><strong>Warning:</strong> Sequence-derived matches do not prove unique or biological correspondence. Inspect coverage and fit quality, especially in repetitive or divergent regions.</p>}
                                 <table>
                                     <thead><tr><th>Reference</th><th>Moving</th><th>Anchor</th><th>Correspondence</th><th>Matched / reference observed</th><th>Matched / moving observed</th><th>Pairs with unknown insertion code</th><th>Shared RMSD (Å)</th><th>Individual RMSD (Å)</th></tr></thead>
                                     <tbody>{experimentalChainReport.map((row, i) => <tr key={i}>

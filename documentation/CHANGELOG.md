@@ -4,6 +4,7 @@ A chronological version based list of changes.
 ## [v0.31.0]
 
 - Use reciprocal RNA sequence anchors for initial alignment when available; report and use the previous method when matching is insufficient. Preserve the RNA initial transform through session save and restore.
+- Fit all selected chain pairs together when aligning multiple chains, using residue-key correspondence with guarded protein-sequence fallback. Reject incomplete or duplicate slots and report per-pair coverage and fit quality; single-chain alignment behavior is unchanged.
 - Recognize explicitly named large and small ribosomal subunit protein families in entity descriptions. Keep L41 and conflicting common-name evidence in Other for review.
 - Add search to subunit assignment reviews, filtering chains by ID, assignment or evidence without changing overrides.
 - Replace the Subunit Controls' All option with an unselected placeholder. Subunit actions require a selection; older All sessions restore without a subunit selection or whole-structure subunit highlight/inspection.

@@ -21,11 +21,9 @@ This document outlines planned work for upcoming Ribocode versions. It is direct
 
 ## Planned Versions
 
-### v0.33.0 Improve alignment quality.
-- The strong 6XU6/6XU8 CU -> CU and weak 7WTT/7WTZ e -> e benchmark fixtures and browser diagnostics are already in place. Keep them as quality gates rather than roadmap tasks.
-- Improve production chain realignment correspondence and coverage for difficult or partial chain pairs. In particular, address the current multi-slot limitation where the fit can use only the first selected pair even though metrics report all selected pairs.
-- Add targeted regression coverage for residue-key correspondence, gaps, ambiguous keys and multi-slot fitting; verify both in-place and reload-based paths and camera parity.
-- Require improvements on weak-case coverage or fit quality without regressing the stable CU -> CU benchmark. Prefer better correspondence over translation-only post-adjustments.
+### v0.33.0 Investigate alignment correspondence safeguards.
+- Investigate difficult and partial chain-pair cases where correspondence coverage is low, ambiguous, or produces a poor shared fit. Define when the application should warn, request confirmation, or block the fit.
+- Make further algorithm or policy changes only when supported by reproducible cases, and validate them against the existing strong CU -> CU and weak e -> e regression fixtures.
 
 
 ## Tracking and Release Notes
