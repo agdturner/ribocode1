@@ -13,7 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import { CIF } from 'molstar/lib/mol-io/reader/cif';
 import { trajectoryFromMmCIF } from 'molstar/lib/mol-model-formats/structure/mmcif';
-import { fitExperimentalInitialAlignment } from './experimentalInitialAlignment';
+import { fitExperimentalInitialAlignment, restoreInitialAlignmentTransform } from './experimentalInitialAlignment';
 
 async function modelFromText(text: string) {
     const parsed = await CIF.parseText(text).run();
@@ -58,6 +58,15 @@ ${rows.join('\n')}
 }
 
 describe('experimental initial alignment acceptance', () => {
+    it('validates saved initial transforms without changing legacy sessions', () => {
+        expect(restoreInitialAlignmentTransform(undefined)).toBeNull();
+        expect(restoreInitialAlignmentTransform(null)).toBeNull();
+        const transform = { rotMat: [1, 0, 0, 0, 1, 0, 0, 0, 1], centroid: [1, 2, 3], centroidReference: [4, 5, 6] };
+        expect(restoreInitialAlignmentTransform(JSON.parse(JSON.stringify(transform)))).toEqual(transform);
+        for (const invalid of [{}, { ...transform, rotMat: [1] }, { ...transform, centroid: [0, NaN, 0] }, 'bad']) {
+            expect(() => restoreInitialAlignmentTransform(invalid)).toThrow('Invalid saved initial alignment transform');
+        }
+    });
     it('accepts renamed RNA chains with sufficient correspondence', async () => {
         const reference = await modelFromText(syntheticRna(['REF']));
         const moving = await modelFromText(syntheticRna(['MOV']));

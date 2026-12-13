@@ -4,6 +4,15 @@
 - Date: 2026-10-13
 - Decision Makers: Ribocode maintainers
 
+## Initial RNA alignment integration (2026-12-11)
+
+The previous developer-only RNA-anchor fit is now attempted for normal
+initial loads. If matching declines, Ribocode reports the reason and uses the
+previous initial alignment instead. The applied rigid baseline is saved
+separately from manual structure transforms; older sessions without it use
+the legacy baseline. The experimental shape orientation remains offline.
+Earlier investigation notes below describe behavior at their stated dates.
+
 ## Multi-chain fitting handoff (2026-11-24)
 
 PR #170 was merged into shared `main`. Local `main` was fast-forwarded to merge
@@ -74,7 +83,7 @@ qualification; this handoff does not establish 0.25.0 readiness.
 - Experimental session round trips and broader structure validation remain
   outstanding; the initial-alignment experiment is not production-qualified.
 
-## Current investigation status (2026-11-23)
+## Historical investigation snapshot (2026-11-23)
 
 - Weak-case follow-up: both 7WTT and 7WTZ contain distinct author chains `E`
   and `e`. Case-sensitive anchor, atom and residue lookup now distinguishes them,

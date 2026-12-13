@@ -8,7 +8,7 @@
  * @lastModified 2026-04-24
  * @see https://github.com/ribocode-slola/ribocode1
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { SelectionProvider, useSelection } from './SelectionContext';
 
 // Test component to consume the context
@@ -38,8 +38,7 @@ describe('SelectionContext', () => {
         <TestComponent />
       </SelectionProvider>
     );
-    const button = screen.getByText('Set Selection');
-    button.click();
+    fireEvent.click(screen.getByText('Set Selection'));
     const selectionSpan = await screen.findByTestId('selection');
     expect(selectionSpan.textContent).toBe('test-value');
   });

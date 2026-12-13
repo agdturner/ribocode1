@@ -8,7 +8,7 @@
  * @lastModified 2026-04-24
  * @see https://github.com/ribocode-slola/ribocode1
  */
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { PluginContext } from 'molstar/lib/mol-plugin/context';
 import type { ViewerKey } from '../types/ribocode';
 
@@ -41,10 +41,6 @@ export const SyncProvider: React.FC<SyncProviderProps> = ({ children }) => {
     const [viewerB, setViewerB] = useState<PluginContext | null>(null);
     const [syncEnabled, setSyncEnabled] = useState<boolean>(false);
     const [activeViewer, setActiveViewer] = useState<ViewerKey | null>(null);
-    // Effect to log changes to activeViewer for debugging.
-    useEffect(() => {
-        console.log('[SyncContext] activeViewer changed:', activeViewer);
-    }, [activeViewer]);
     // Return a SyncContext provider with state values and setters.
     return (
         <SyncContext.Provider value={{

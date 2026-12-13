@@ -57,6 +57,7 @@ import { Asset } from 'molstar/lib/mol-util/assets';
 import { useViewerState } from './hooks/useViewerState';
 import { alignDatasetUsingChains } from 'molstar/lib/extensions/ribocode/utils/geometry';
 import { assertDistinctExperimentalChains, extractExperimentalAnchors, fitExperimentalMultiChain, hasLowResidueKeyCoverage, selectedExperimentalChainPairs, type ExperimentalChainReport } from './utils/experimentalMultiChainAlignment';
+import { fitExperimentalInitialAlignment, parseExperimentalAlignmentModel, restoreInitialAlignmentTransform, type InitialAlignmentTransform } from './utils/experimentalInitialAlignment';
 import { Color } from 'molstar/lib/mol-util/color';
 import { ChainIdColorTheme, ChainIdColorThemeProvider } from 'molstar/lib/mol-theme/color/chain-id';
 import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
@@ -136,6 +137,7 @@ interface ResidueRealignDebugStatus {
 }
 
 interface SessionUiState {
+    initialAlignmentTransform?: InitialAlignmentTransform | null;
     subunitOverrides?: {
         alignedTo?: Array<{ chainId: string; assignment: SubunitAssignment }>;
         aligned?: Array<{ chainId: string; assignment: SubunitAssignment }>;
@@ -1110,6 +1112,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [alignedToFile, setAlignedToFile] = useState<any | null>(null);
     const experimentalInitialAlignmentRef = useRef<import('./utils/experimentalInitialAlignment').ExperimentalInitialAlignmentResult | null>(null);
     const experimentalReferenceFileRef = useRef<File | null>(null);
+    const initialAlignmentTransformRef = useRef<InitialAlignmentTransform | null>(null);
+    const [initialAlignmentMessage, setInitialAlignmentMessage] = useState<string | null>(null);
     const [alignedToFilename, setAlignedToFilename] = useState<string | null>(null);
     const [expectedAlignedToFilename, setExpectedAlignedToFilename] = useState<string | null>(null);
 
@@ -3780,6 +3784,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             // any previously accumulated in-place realign cache state.
             realignTransformCacheRef.current = {};
             experimentalInitialAlignmentRef.current = null;
+            initialAlignmentTransformRef.current = null;
+            setInitialAlignmentMessage(null);
             experimentalReferenceFileRef.current = file;
             realignBaseTransformCacheRef.current = {};
             realignDiagnosticsCounterRef.current = {};
@@ -3883,22 +3889,26 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             persistedStructureTransformsByModeRef.current = { viewerA: {}, viewerB: {} };
             structureTransformCheckpointsRef.current = {};
             let alignData = alignmentData ?? viewerA.moleculeAlignedTo?.alignmentData;
-            if (import.meta.env.DEV && !options?.restoreSession
-                && new URLSearchParams(window.location.search).get('experimentalInitialAlignment') === '1') {
+            let initialTransform: InitialAlignmentTransform | null = null;
+            let initialMessage: string | null = null;
+            if (!options?.restoreSession) {
                 const referenceFile = experimentalReferenceFileRef.current;
-                if (!referenceFile) throw new Error('Experimental alignment requires the reference file.');
-                const { parseExperimentalAlignmentModel, fitExperimentalInitialAlignment } = await import('./utils/experimentalInitialAlignment');
+                if (!referenceFile) throw new Error('Initial alignment requires the reference file.');
                 const reference = await parseExperimentalAlignmentModel(referenceFile);
                 const moving = await parseExperimentalAlignmentModel(file);
                 const result = fitExperimentalInitialAlignment(reference, moving);
                 experimentalInitialAlignmentRef.current = result;
                 if (result.status === 'fitted') {
                     alignData = result.alignmentData;
-                    console.info('[Experimental Initial Alignment]', result);
+                    if (!('rotMat' in result.alignmentData)) throw new Error('RNA alignment did not return a rigid transform.');
+                    initialTransform = restoreInitialAlignmentTransform(result.alignmentData);
+                    initialMessage = `RNA-based initial alignment used ${result.pairCount} matching anchors. Use chain or residue alignment to refine the fit.`;
+                    console.info('[Initial Alignment] RNA correspondence fitted:', result.pairCount, 'anchors.');
                 } else {
-                    alignData = undefined;
-                    console.warn('[Experimental Initial Alignment] Centered but unfitted:', result.reason);
-                    alert(`Experimental initial alignment was skipped: ${result.reason}\nBoth structures will remain centered but unfitted. Use manual alignment controls.`);
+                    if (!alignData) throw new Error('RNA alignment declined and the existing alignment data is unavailable.');
+                    initialMessage = `RNA-based initial alignment was not applied: ${result.reason} The existing initial alignment method was used instead. Use chain or residue alignment to refine the fit.`;
+                    console.warn('[Initial Alignment] RNA alignment declined; using existing alignment:', result.reason);
+                    alert(`RNA-based initial alignment was not applied: ${result.reason}\nThe existing initial alignment method will be used instead. You can refine it using chain or residue alignment.`);
                 }
             }
             setAlignedFile(file);
@@ -3970,6 +3980,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
 
             }
 
+            if (!viewerAMoleculeAligned || !viewerBMoleculeAligned) {
+                throw new Error('Could not load the aligned structure in both viewers.');
+            }
+            if (!options?.restoreSession) {
+                initialAlignmentTransformRef.current = initialTransform;
+                setInitialAlignmentMessage(initialMessage);
+            }
             await restoreSessionRepresentations(
                 Aligned,
                 sessionRepresentationsA,
@@ -7476,6 +7493,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 : null,
         },
             uiState: {
+            initialAlignmentTransform: initialAlignmentTransformRef.current,
             subunitOverrides: {
                 alignedTo: serializeSubunitOverrides(subunitOverridesAlignedTo),
                 aligned: serializeSubunitOverrides(subunitOverridesAligned),
@@ -7695,6 +7713,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     : null,
             },
                 uiState: {
+                initialAlignmentTransform: initialAlignmentTransformRef.current,
                 zoom: {
                         extraRadius: zoomExtraRadiusA,
                         minRadius: zoomMinRadiusA,
@@ -7935,6 +7954,12 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         let loadedAny = false;
         let desiredSyncEnabledAfterLoad: boolean | null = null;
         try {
+            const savedInitialTransform = restoreInitialAlignmentTransform(session?.uiState?.initialAlignmentTransform);
+            if (alignedFile && alignedFile.name === viewerA.moleculeAligned?.filename
+                && ((alignedToFile && alignedToFile.name !== viewerA.moleculeAlignedTo?.filename)
+                    || JSON.stringify(savedInitialTransform) !== JSON.stringify(initialAlignmentTransformRef.current))) {
+                throw new Error('This session uses a different initial alignment. Reload the page before loading the session.');
+            }
             if (alignedToFile) {
                 const alignedToMolecule = await loadMoleculeIntoViewers(
                     alignedToFile,
@@ -7946,7 +7971,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 ) as LoadedMolecule | undefined;
                 loadedAny = true;
                 if (alignedFile) {
-                    const restoredAlignmentData = alignedToMolecule?.alignmentData ?? alignmentDataRef.current;
+                    const restoredAlignmentData = savedInitialTransform ?? alignedToMolecule?.alignmentData ?? alignmentDataRef.current;
                     // Defensive runtime check for alignmentData
                     if (!restoredAlignmentData) {
                         alert('AlignedTo alignment data not available after load. Cannot load Aligned file.');
@@ -7959,6 +7984,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                             alignedRepresentationsB,
                             { restoreSession: true }
                         );
+                        initialAlignmentTransformRef.current = savedInitialTransform;
                     }
                 }
             } else if (alignedFile) {
@@ -8440,6 +8466,11 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 }
             }
 
+            if (loadedAny && alignedFile && alignedToFile) {
+                setInitialAlignmentMessage(savedInitialTransform
+                    ? 'Restored the saved RNA-based initial alignment. Use chain or residue alignment to refine the fit.'
+                    : 'Restored the existing initial alignment. Use chain or residue alignment to refine the fit.');
+            }
             if (!loadedAny) {
                 alert('Session loaded, but could not automatically reload datasets. Please reload the required files manually.');
             }
@@ -8746,6 +8777,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         movieRunning={isComparisonMovieRunning}
                         onToggleMovie={() => setIsMovieOpen(open => !open)}
                     />
+                    {initialAlignmentMessage && <p role="status" aria-label="Initial alignment result">{initialAlignmentMessage}</p>}
                     {isMovieOpen && <ComparisonTour
                         viewerA={viewerA.ref.current}
                         viewerB={viewerB.ref.current}

@@ -1,8 +1,10 @@
 # Change Log
 A chronological version based list of changes.
 
-## [Unreleased]
+## [v0.31.0]
 
+- Use reciprocal RNA sequence anchors for initial alignment when available; report and use the previous method when matching is insufficient. Preserve the RNA initial transform through session save and restore.
+- Recognize explicitly named large and small ribosomal subunit protein families in entity descriptions. Keep L41 and conflicting common-name evidence in Other for review.
 - Add search to subunit assignment reviews, filtering chains by ID, assignment or evidence without changing overrides.
 - Replace the Subunit Controls' All option with an unselected placeholder. Subunit actions require a selection; older All sessions restore without a subunit selection or whole-structure subunit highlight/inspection.
 - Infer ribosome subunits from explicit rRNA, ribosomal protein and available UniProt family annotations instead of chain-ID prefixes. Keep ambiguous chains in Other, provide assignment evidence and manual overrides, and save overrides with sessions.

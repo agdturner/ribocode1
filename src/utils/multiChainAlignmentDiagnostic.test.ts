@@ -16,6 +16,7 @@ import { CIF } from 'molstar/lib/mol-io/reader/cif';
 import { trajectoryFromMmCIF } from 'molstar/lib/mol-model-formats/structure/mmcif';
 import { MinimizeRmsd } from 'molstar/lib/mol-math/linear-algebra/3d/minimize-rmsd';
 import { Vec3 } from 'molstar/lib/mol-math/linear-algebra';
+import { logTestDiagnostic } from './testDiagnostics';
 
 type Point = [number, number, number];
 type Pair = { reference: Point; moving: Point };
@@ -154,7 +155,7 @@ describe('offline multi-chain weighting diagnostic', () => {
             withoutK: report(chains.slice(0, 2), 'per-atom'),
             excludedKUnderWithoutKFit: rmsd(chains[2].pairs, fit(chains.slice(0, 2), 'per-atom')),
         };
-        console.log('[Offline conflict diagnostic][7WTT<-7WTZ]', JSON.stringify(results, null, 2));
+        logTestDiagnostic('[Offline conflict diagnostic][7WTT<-7WTZ]', JSON.stringify(results, null, 2));
         expect(chains.map(item => item.pairs.length)).toEqual([144, 189, 909]);
         for (const entry of results.perAtom.chains) {
             expect(entry.referenceCoverage).toBeGreaterThan(0.8);
@@ -252,6 +253,6 @@ describe('offline multi-chain weighting diagnostic', () => {
         expect(chains[1].pairs.length).toBeGreaterThan(200);
         expect(atom.chains.every(item => Number.isFinite(item.sharedFitRmsd))).toBe(true);
         expect(equal.chains.every(item => Number.isFinite(item.sharedFitRmsd))).toBe(true);
-        console.log('[Offline multi-chain weighting][7WTT<-7WTZ]', JSON.stringify({ perAtom: atom, perChain: equal }, null, 2));
+        logTestDiagnostic('[Offline multi-chain weighting][7WTT<-7WTZ]', JSON.stringify({ perAtom: atom, perChain: equal }, null, 2));
     }, 120000);
 });

@@ -425,7 +425,7 @@ errors. For regressions, see
 
 ## Subunit inference and overrides
 
-`src/utils/subunit.ts` classifies author chain IDs using mmCIF entity descriptions and, where a species-specific mapping is available, UniProt ribosomal protein families. Conflicting or insufficient evidence is placed in the existing `Other` bucket; chain-ID prefixes are not used. L41 / eL41 is deliberately left unresolved due to its documented subunit-location exception. `useUpdateChainInfo` derives the shared mapping and evidence for each dataset, and `SubunitReview` exposes per-chain overrides. Those overrides must be applied to the mapping used by all selection and alignment controls, not just displayed in the review panel.
+`src/utils/subunit.ts` classifies author chain IDs using mmCIF entity descriptions and, where a species-specific mapping is available, UniProt ribosomal protein families. Explicit `Large/Small ribosomal subunit protein` descriptions with recognizable protein-family names are checked against the named family. Common names in `entity_name_com` can expose conflicts or the L41 exception, but are not enough to assign a chain on their own. Conflicting or insufficient evidence is placed in the existing `Other` bucket; chain-ID prefixes are not used. L41 / eL41 is deliberately left unresolved due to its documented subunit-location exception. `useUpdateChainInfo` derives the shared mapping and evidence for each dataset, and `SubunitReview` exposes per-chain overrides. Those overrides must be applied to the mapping used by all selection and alignment controls, not just displayed in the review panel.
 
 Both session save paths store overrides as chain-ID/assignment pairs under `uiState.subunitOverrides`, separately for AlignedTo and Aligned. Missing fields in older sessions reset to automatic inference. Manual file loading clears the appropriate overrides on success; the review controls are disabled during loading so edits cannot race with that reset.
 
@@ -861,6 +861,7 @@ or viewer changes, also run the relevant forced-WebGL checks in the
   ```sh
   npm test -- src/components/MyComponent.test.tsx
   ```
+- Alignment investigation tests normally keep their detailed diagnostic measurements quiet. Set `RIBOCODE_TEST_DIAGNOSTICS=1` to print them when needed.
 
 ### Alignment Regression Testing
 

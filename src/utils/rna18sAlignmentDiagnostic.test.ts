@@ -17,6 +17,7 @@ import { trajectoryFromMmCIF } from 'molstar/lib/mol-model-formats/structure/mmc
 import { Structure } from 'molstar/lib/mol-model/structure';
 import { align } from 'molstar/lib/mol-model/sequence/alignment/alignment';
 import { getRnaOneLetterCode } from 'molstar/lib/mol-model/sequence/constants';
+import { logTestDiagnostic } from './testDiagnostics';
 import { MinimizeRmsd } from 'molstar/lib/mol-math/linear-algebra/3d/minimize-rmsd';
 import { Mat4, Vec3 } from 'molstar/lib/mol-math/linear-algebra';
 import { extractExperimentalAnchors, fitExperimentalMultiChain } from './experimentalMultiChainAlignment';
@@ -213,7 +214,7 @@ describe('7WTT/7WTZ 18S RNA diagnostic', () => {
                 ...compareTransforms(localFit, keyFit, keys),
             };
         });
-        console.log('[18S correspondence diagnostic]', JSON.stringify({
+        logTestDiagnostic('[18S correspondence diagnostic]', JSON.stringify({
             counts: { ref: reference.anchors.length, mov: moving.anchors.length, keys: keys.length, sequence: seq.pairs.length, aligned: seq.aligned, unknownRef: reference.anchors.filter(a => a.code === 'X').length, unknownMov: moving.anchors.filter(a => a.code === 'X').length },
             overlap: { keyAndSequence: overlap, forwardAndReverse: traceOverlap, reverseCount: revIds.size },
             rmsds: { keys: keyFit.rmsd, sequence: seqFit.rmsd, sequenceUnderKeyFit: rmsd(distances(seq.pairs, keyFit)), keysUnderSequenceFit: rmsd(distances(keys, seqFit)), trimmed90Fit: trimmedFit.rmsd, trimmed90UnderTrimmedFit: rmsd(distances(trimmed, trimmedFit)), allKeysUnderTrimmedFit: rmsd(distances(keys, trimmedFit)) },
