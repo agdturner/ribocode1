@@ -15,8 +15,8 @@ function dataPath(filename: string) {
 
 async function loadAlignedToAndAligned(page: Page) {
   await page.click('#viewer-column-A-alignedto-load-btn');
-  await page.setInputFiles('#viewer-column-A-alignedto-file-input', dataPath('4ug0.cif'));
-  await expect(page.getByRole('button', { name: /(Hide|Show)\s+4UG0/i })).toBeVisible({ timeout: 30000 });
+  await page.setInputFiles('#viewer-column-A-alignedto-file-input', dataPath('6XU6.cif'));
+  await expect(page.getByRole('button', { name: /(Hide|Show)\s+6XU6/i })).toBeVisible({ timeout: 30000 });
 
   await expect(page.locator('#viewer-column-B-aligned-load-btn')).toBeEnabled({ timeout: 20000 });
   await page.click('#viewer-column-B-aligned-load-btn');
@@ -39,9 +39,7 @@ test('AlignedTo highlight controls remain active across chain/subunit/residue to
   await openHighlightControls(page, 'A');
 
   await page.click('#viewer-column-A-alignedto-select-chain-controls-toggle-btn');
-  const chainRows = page.locator('[data-testid^="viewer-column-A-chain-table-row-"]');
-  await expect.poll(async () => chainRows.count(), { timeout: 30000 }).toBeGreaterThan(0);
-  await chainRows.first().click();
+  await page.getByTestId('viewer-column-A-chain-table-row-CU').click();
 
   await expect(page.locator('#viewer-column-A-alignedto-highlight-chain-btn')).toBeEnabled({ timeout: 10000 });
 
@@ -50,8 +48,10 @@ test('AlignedTo highlight controls remain active across chain/subunit/residue to
   await expect(page.locator('#viewer-column-A-alignedto-highlight-chain-btn')).toHaveAttribute('aria-pressed', 'true');
 
   await page.click('#viewer-column-A-alignedto-residue-controls-toggle-btn');
+  await page.locator('#viewer-column-A-alignedto-subunit-select').selectOption('Large');
 
   // Turn on subunit highlight and ensure chain highlight remains on.
+  await expect(page.locator('#viewer-column-A-alignedto-highlight-subunit-btn')).toBeEnabled();
   await page.click('#viewer-column-A-alignedto-highlight-subunit-btn');
   await expect(page.locator('#viewer-column-A-alignedto-highlight-subunit-btn')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#viewer-column-A-alignedto-highlight-chain-btn')).toHaveAttribute('aria-pressed', 'true');

@@ -877,6 +877,13 @@ export function copyCameraZoomRadiusBetweenViewers(
     const up = toVec3(sourceSnapshot.up);
     const radius = Number(sourceSnapshot.radius);
     if (!position || !target || !up || !Number.isFinite(radius)) return;
+    const targetRadiusMax = Number(targetCamera.state.radiusMax);
+    const sourceRadiusMax = Number(sourceSnapshot.radiusMax);
+    const radiusMax = Math.max(
+        Number.isFinite(targetRadiusMax) ? targetRadiusMax : 0,
+        Number.isFinite(sourceRadiusMax) ? sourceRadiusMax : 0,
+        radius
+    );
 
     targetCamera.setState({
         ...targetCamera.state,
@@ -884,6 +891,7 @@ export function copyCameraZoomRadiusBetweenViewers(
         target,
         up,
         radius,
+        radiusMax,
     });
     targetViewerRef.current?.canvas3d?.requestDraw?.();
 }

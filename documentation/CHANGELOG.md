@@ -1,6 +1,12 @@
 # Change Log
 A chronological version based list of changes.
 
+## [Unreleased]
+
+- Fix camera radius parity after realignment when the target viewer's maximum radius is smaller than the source viewer's radius.
+- Update alignment and highlight E2E tests for RNA-based initial alignment, multi-chain fitting, and explicit subunit selection.
+- Clarify TypeScript file extensions and session fidelity guidance in the Developer Guide.
+
 ## [v0.31.0]
 
 - Use reciprocal RNA sequence anchors for initial alignment when available; report and use the previous method when matching is insufficient. Preserve the RNA initial transform through session save and restore.

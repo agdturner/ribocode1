@@ -31,8 +31,8 @@ function dataPath(filename: string) {
 
 async function loadAlignedToAndAligned(page: Page) {
   await page.click('#viewer-column-A-alignedto-load-btn');
-  await page.setInputFiles('#viewer-column-A-alignedto-file-input', dataPath('4ug0.cif'));
-  await expect(page.getByRole('button', { name: /(Hide|Show)\s+4UG0/i })).toBeVisible({ timeout: 30000 });
+  await page.setInputFiles('#viewer-column-A-alignedto-file-input', dataPath('6XU6.cif'));
+  await expect(page.getByRole('button', { name: /(Hide|Show)\s+6XU6/i })).toBeVisible({ timeout: 30000 });
 
   await expect(page.locator('#viewer-column-B-aligned-load-btn')).toBeEnabled({ timeout: 20000 });
   await page.click('#viewer-column-B-aligned-load-btn');
@@ -44,14 +44,6 @@ async function openChainControls(page: Page, viewer: 'A' | 'B', mode: 'alignedto
   await page.click(`#viewer-column-${viewer}-select-zoom-controls-toggle-btn`);
   await page.click(`#viewer-column-${viewer}-${mode}-chain-controls-toggle-btn`);
   await page.click(`#viewer-column-${viewer}-${mode}-select-chain-controls-toggle-btn`);
-}
-
-async function getChainIdsByPrefix(page: Page, prefix: string): Promise<string[]> {
-  return page.evaluate((rowPrefix) => {
-    return Array.from(document.querySelectorAll(`[data-testid^="${rowPrefix}"]`))
-      .map((row) => (row.getAttribute('data-testid') || '').replace(rowPrefix, ''))
-      .filter((id) => id.length > 0);
-  }, prefix);
 }
 
 async function clickChainRow(page: Page, prefix: string, chainId: string) {
@@ -103,13 +95,8 @@ test('Align Chains and Align Residues increase paired atoms when slot 2 is added
   await openChainControls(page, 'A', 'alignedto');
   await openChainControls(page, 'B', 'aligned');
 
-  const chain1IdsA = await getChainIdsByPrefix(page, 'viewer-column-A-chain-table-row-');
-  const chain1IdsB = await getChainIdsByPrefix(page, 'viewer-column-B-chain-table-row-');
-  expect(chain1IdsA.length).toBeGreaterThan(1);
-  expect(chain1IdsB.length).toBeGreaterThan(1);
-
-  const chain1A = chain1IdsA[0];
-  const chain1B = chain1IdsB[0];
+  const chain1A = 'CU';
+  const chain1B = 'CU';
   await clickChainRow(page, 'viewer-column-A-chain-table-row-', chain1A);
   await clickChainRow(page, 'viewer-column-B-chain-table-row-', chain1B);
 
@@ -122,24 +109,20 @@ test('Align Chains and Align Residues increase paired atoms when slot 2 is added
   await page.click('#viewer-column-A-alignedto-select-chain2-controls-toggle-btn');
   await page.click('#viewer-column-B-aligned-select-chain2-controls-toggle-btn');
 
-  const chain2IdsA = await getChainIdsByPrefix(page, 'viewer-column-A-alignedto-chain2-chain-table-row-');
-  const chain2IdsB = await getChainIdsByPrefix(page, 'viewer-column-B-aligned-chain2-chain-table-row-');
-  const chain2A = chain2IdsA.find((id) => id !== chain1A) ?? chain2IdsA[0];
-  const chain2B = chain2IdsB.find((id) => id !== chain1B) ?? chain2IdsB[0];
-  expect(chain2A).toBeTruthy();
-  expect(chain2B).toBeTruthy();
+  const chain2A = 'CP';
+  const chain2B = 'CP';
 
-  await clickChainRow(page, 'viewer-column-A-alignedto-chain2-chain-table-row-', chain2A as string);
-  await clickChainRow(page, 'viewer-column-B-aligned-chain2-chain-table-row-', chain2B as string);
+  await clickChainRow(page, 'viewer-column-A-alignedto-chain2-chain-table-row-', chain2A);
+  await clickChainRow(page, 'viewer-column-B-aligned-chain2-chain-table-row-', chain2B);
 
   await expect(chainRealignBtn).toBeEnabled({ timeout: 10000 });
   await chainRealignBtn.click();
   const chainMetricsSlot12 = await waitForChainMetrics(page, chainMetricsSlot1.timestamp);
   expect(chainMetricsSlot12.atomPairCount).toBeGreaterThanOrEqual(chainMetricsSlot1.atomPairCount);
   expect(chainMetricsSlot12.alignedToChainId).toContain(chain1A);
-  expect(chainMetricsSlot12.alignedToChainId).toContain(chain2A as string);
+  expect(chainMetricsSlot12.alignedToChainId).toContain(chain2A);
   expect(chainMetricsSlot12.alignedChainId).toContain(chain1B);
-  expect(chainMetricsSlot12.alignedChainId).toContain(chain2B as string);
+  expect(chainMetricsSlot12.alignedChainId).toContain(chain2B);
 
   await page.click('#viewer-column-A-alignedto-residue-controls-toggle-btn');
   await page.click('#viewer-column-B-aligned-residue-controls-toggle-btn');
