@@ -13,6 +13,7 @@ import { trajectoryFromMmCIF } from 'molstar/lib/mol-model-formats/structure/mmc
 import type { Model } from 'molstar/lib/mol-model/structure/model';
 import { align } from 'molstar/lib/mol-model/sequence/alignment/alignment';
 import { getRnaOneLetterCode } from 'molstar/lib/mol-model/sequence/constants';
+import { Vec3 } from 'molstar/lib/mol-math/linear-algebra';
 import { alignDatasetsGeneral, computeBigCentroid } from 'molstar/lib/extensions/ribocode/utils/geometry';
 import type { AlignmentData } from 'molstar/lib/extensions/ribocode/types';
 
@@ -30,6 +31,24 @@ export type ExperimentalMatch = {
 export type ExperimentalInitialAlignmentResult =
     | { status: 'fitted'; alignmentData: AlignmentData; matches: ExperimentalMatch[]; pairCount: number }
     | { status: 'unfitted'; reason: string; matches: ExperimentalMatch[] };
+
+export type InitialAlignmentTransform = Extract<AlignmentData, { rotMat: number[] }>;
+
+export function restoreInitialAlignmentTransform(input: unknown): InitialAlignmentTransform | null {
+    if (input === undefined || input === null) return null;
+    if (typeof input !== 'object') throw new Error('Invalid saved initial alignment transform.');
+    const data = input as Record<string, unknown>;
+    const numbers = (value: unknown, length: number): value is number[] =>
+        Array.isArray(value) && value.length === length && value.every(n => typeof n === 'number' && Number.isFinite(n));
+    if (!numbers(data.rotMat, 9) || !numbers(data.centroid, 3) || !numbers(data.centroidReference, 3)) {
+        throw new Error('Invalid saved initial alignment transform.');
+    }
+    return {
+        rotMat: [...data.rotMat],
+        centroid: Vec3.create(data.centroid[0], data.centroid[1], data.centroid[2]),
+        centroidReference: Vec3.create(data.centroidReference[0], data.centroidReference[1], data.centroidReference[2]),
+    };
+}
 
 function rnaChains(model: Model): Chain[] {
     const { atoms, chains, residues, chainAtomSegments, residueAtomSegments } = model.atomicHierarchy;

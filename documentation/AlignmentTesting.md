@@ -38,10 +38,10 @@ Recent findings from benchmark datasets:
   anchors and measured 0.354 Angstrom RMSD. This limited coverage does not
   establish general fit quality. Earlier 262-pair results used the wrong chain.
 - The current fit already includes both rotation and translation, so adding a second translation pass is not expected to fix weak fits by itself.
-- Multi-chain anchor fitting currently uses only the first selected chain pair;
-  the metric's chain ID list alone does not establish that later pairs contributed.
-  The e/E browser diagnostic records this limitation; it is not a quality gate
-  for a combined fit.
+- When multiple chain pairs are selected, the application now fits all selected
+  pairs together using residue correspondence. The e/E browser diagnostic
+  verifies 282 matched anchors contribute to one shared fit. Single-chain
+  alignment retains its existing fitting path.
 - A robust outlier-trim re-fit experiment was evaluated and did not improve the 7WTT/7WTZ e-case.
 
 ### Offline multi-chain weighting diagnostic
@@ -69,16 +69,15 @@ These particular pairs agree well; e has only 20/55 moving-anchor coverage.
 Synthetic conflicting pairs also check that the weighting changes the compromise.
 These measurements do not choose a production weighting policy.
 
-### Developer-only multi-chain fit
+### Correspondence-aware multi-chain fit
 
-Open the app with `?experimentalMultiChainAlignment=1` to enable the
-experimental Align Chains path; without the flag the existing behavior is
-unchanged. Select corresponding chains in the same slot on each side and press
-Align Chains. Every occupied fixed or dynamic slot must have a chain on both
-sides. A failed or ambiguous pair blocks the entire fit; it is not silently
-excluded.
+Select corresponding chains in the same slot on each side and press Align
+Chains. When multiple pairs are selected, every occupied fixed or dynamic slot
+must have a chain on both sides. A failed or ambiguous pair blocks the entire
+fit; it is not silently excluded. A single selected pair continues to use the
+existing single-chain fitting path.
 
-The experiment uses the first anchor type in `P`, `CA`, `C4'`, `C1'` order
+The multi-chain fitter uses the first anchor type in `P`, `CA`, `C4'`, `C1'` order
 with at least ten unique matches for each chain pair. A match uses author
 residue number, insertion code and component; duplicate keys are excluded,
 and missing author numbers or components cannot match. Unknown insertion codes
@@ -87,11 +86,11 @@ this assumption and counts affected pairs. These keys do not establish sequence
 correspondence and cannot handle renumbered chains reliably.
 If residue-key coverage is below 50% on either side, the affected report row
 warns, but the fit is still applied and no chain is excluded. Exactly 50%
-does not trigger this warning. The threshold is an experimental prompt to
+does not trigger this warning. The threshold is a prompt to
 inspect the result, not a correctness guarantee; even a high-coverage match
 can be wrong.
 
-If no anchor type has ten key matches, the experiment tries a protein-only
+If no anchor type has ten key matches, the fitter tries a protein-only
 sequence fallback using observed C-alpha anchors ordered by `label_seq_id`.
 It rejects non-protein anchors, missing or duplicate sequence positions and
 alignments larger than 2,000,000 matrix cells. Mol* aligns the observed amino
@@ -99,7 +98,7 @@ acid sequences using BLOSUM62; only identical known amino acids become pairs.
 It requires at least ten pairs, at least 50% identity among aligned positions
 and at least 50% matched-anchor coverage on each side. Forward and reversed
 sequence alignments must produce the same identical-residue pairs. These
-thresholds and the two-trace check are experimental safeguards, not proof of a
+thresholds and the two-trace check are conservative safeguards, not proof of a
 unique or biologically correct alignment; missing residues, repeats and
 divergence remain sources of uncertainty. RNA does not have a sequence
 fallback. No ordered atom pairing is used.
@@ -109,8 +108,9 @@ shows the last applied fit's correspondence method, sequence identity when
 applicable, per-pair coverage, shared-fit RMSD and independent fit RMSD.
 Observed counts include finite anchors of the chosen type even if they
 cannot be matched. The report is not saved with sessions and may describe an
-earlier selection after the user changes chains. The experiment is not a
-production correspondence policy or a recommendation to deselect chains.
+earlier selection after the user changes chains. The fit is applied even when
+coverage is low; the warnings are prompts to inspect the result, not a
+correctness guarantee or a recommendation to deselect chains.
 
 #### 6XU6/6xu8 CU and CP observation
 
@@ -261,7 +261,7 @@ transform, not a measured molecular hinge angle. At the centroid of all
 moving matched P anchors, the 1363-1377 local transform places that point
 153.352 Å from its global-fit position; this defined point avoids interpreting
 a raw translation vector that depends on the coordinate origin. The local
-fit's RMSD is independently checked against the experimental fitter. All 15
+fit's RMSD is independently checked against the multi-chain fitter. All 15
 core pairs are also present in both sequence traces, though that does not
 prove they are biologically correct.
 
@@ -277,7 +277,7 @@ rejection policy follows from these selected examples.
 npm test -- --run src/utils/experimentalMultiChainAlignment.test.ts
 npm test -- --run src/utils/correspondenceSafeguardsDiagnostic.test.ts
 npm test -- --run src/utils/rna18sAlignmentDiagnostic.test.ts
-PW_E2E_FORCE_WEBGL=1 npx playwright test e2e/experimental-multi-chain-alignment.e2e.spec.ts --workers=1
+PW_E2E_FORCE_WEBGL=1 npx playwright test e2e/multi-chain-alignment.e2e.spec.ts --workers=1
 ```
 
 ### Conflicting chain fixture

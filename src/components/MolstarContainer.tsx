@@ -82,7 +82,6 @@ const MolstarContainer = React.forwardRef(({ viewerKey, setViewer, onMouseDown, 
     // Plugin lifecycle: initialization and cleanup
     React.useLayoutEffect(() => {
         const container = containerRef.current;
-        console.log(`[MolstarContainer ${viewerKey}] Plugin init effect. containerRef.current:`, container);
         if (!containerReady || !container) {
             // Wait until the container is mounted and ref is set
             return;

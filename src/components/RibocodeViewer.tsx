@@ -83,7 +83,7 @@ interface RibocodeViewerProps {
  * @returns The RibocodeViewer component.
  */
  const RibocodeViewer: React.FC<RibocodeViewerProps> = ({
-    plugin, viewerKey, onReady, idPrefix }) => {
+     plugin, onReady, idPrefix }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [viewerReady, setViewerReady] = useState(false);
     const viewerRef = useRef<PluginUIContext | null>(null);
@@ -93,7 +93,6 @@ interface RibocodeViewerProps {
         if (plugin && containerRef.current) {
             viewerRef.current = plugin;
             setViewerReady(true);
-            console.log(`[RibocodeViewer ${viewerKey}] Viewer initialized.`);
             if (onReady) onReady(viewerRef.current); // <-- Notify parent
         }
         return () => {
@@ -105,10 +104,8 @@ interface RibocodeViewerProps {
 
     // Viewer initialization effect
     useEffect(() => {
-        console.log(`[RibocodeViewer ${viewerKey}] Viewer initialization effect. viewer:`, viewerRef.current);
         if (viewerRef.current && !(viewerRef.current as any).disposed) {
             setViewerReady(true);
-            console.log(`[RibocodeViewer ${viewerKey}] Viewer ready.`);
         }
     }, [viewerReady]);
     // Render the component.

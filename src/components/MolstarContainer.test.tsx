@@ -17,6 +17,7 @@ vi.mock('molstar/lib/mol-plugin-ui', () => ({
     createPluginUI: vi.fn(() => Promise.resolve({ dispose: vi.fn(), canvas3d: { webgl: { gl: { canvas: { addEventListener: vi.fn() } } } } }))
 }));
 vi.mock('molstar/lib/mol-plugin-ui/context', () => ({}));
+vi.mock('./RibocodeViewer', () => ({ default: () => null }));
 
 import MolstarContainer, { idSuffix as molstarContainerIdSuffix } from './MolstarContainer';
 

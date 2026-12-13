@@ -1,20 +1,20 @@
 /**
- * E2E test for experimental multi-chain alignment in Ribocode.
+ * E2E tests for correspondence-aware multi-chain alignment in Ribocode.
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
  *
  * @author Andy Turner
- * @version 1.1.0
- * @lastModified 2026-11-24
+ * @version 1.2.0
+ * @lastModified 2026-12-11
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import { expect, test } from '@playwright/test';
 import path from 'path';
 
-test('experimental multi-chain fit refuses incomplete slots and reports both pairs', async ({ page }) => {
+test('multi-chain fit refuses incomplete slots and reports both pairs', async ({ page }) => {
   test.setTimeout(300000);
   await page.addInitScript(() => { (window as any).__RIBOCODE_E2E__ = true; });
-  await page.goto('/?experimentalMultiChainAlignment=1');
+  await page.goto('/');
   await page.click('#viewer-column-A-alignedto-load-btn');
   await page.setInputFiles('#viewer-column-A-alignedto-file-input', path.resolve(__dirname, '../data/input/7WTT.cif'));
   await expect(page.getByRole('button', { name: /Hide 7WTT/i })).toBeVisible({ timeout: 120000 });
@@ -31,7 +31,7 @@ test('experimental multi-chain fit refuses incomplete slots and reports both pai
   await page.click('#viewer-column-A-alignedto-select-chain2-controls-toggle-btn');
   await page.getByTestId('viewer-column-A-alignedto-chain2-chain-table-row-E').click();
   await page.click('#generalcontrols-realign-btn');
-  const report = page.getByRole('status', { name: 'Experimental multi-chain alignment report' });
+  const report = page.getByRole('status', { name: 'Multi-chain alignment report' });
   await expect(report).toContainText('Chain slot 2 needs a selection on both sides.');
   expect(await page.evaluate(() => (window as any).__ribocodeTestApi.getLastRealignMetrics().chain)).toBeNull();
 
@@ -80,10 +80,10 @@ test('experimental multi-chain fit refuses incomplete slots and reports both pai
   }
 });
 
-test('experimental fit includes three conflicting pairs and handles a dynamic fourth slot', async ({ page }) => {
+test('multi-chain fit includes three conflicting pairs and handles a dynamic fourth slot', async ({ page }) => {
   test.setTimeout(300000);
   await page.addInitScript(() => { (window as any).__RIBOCODE_E2E__ = true; });
-  await page.goto('/?experimentalMultiChainAlignment=1');
+  await page.goto('/');
   await page.click('#viewer-column-A-alignedto-load-btn');
   await page.setInputFiles('#viewer-column-A-alignedto-file-input', path.resolve(__dirname, '../data/input/7WTT.cif'));
   await expect(page.getByRole('button', { name: /Hide 7WTT/i })).toBeVisible({ timeout: 120000 });
@@ -101,7 +101,7 @@ test('experimental fit includes three conflicting pairs and handles a dynamic fo
     }
   }
   await page.click('#generalcontrols-realign-btn');
-  const report = page.getByRole('status', { name: 'Experimental multi-chain alignment report' });
+  const report = page.getByRole('status', { name: 'Multi-chain alignment report' });
   await expect(report.getByRole('row')).toHaveCount(4, { timeout: 120000 });
   await expect(report.getByRole('row').nth(1)).toContainText('16.291');
   await expect(report.getByRole('row').nth(2)).toContainText('12.510');
@@ -124,7 +124,7 @@ test('experimental fit includes three conflicting pairs and handles a dynamic fo
 test('CU and CP use mixed correspondence and transform visible coordinates', async ({ page }) => {
   test.setTimeout(300000);
   await page.addInitScript(() => { (window as any).__RIBOCODE_E2E__ = true; });
-  await page.goto('/?experimentalMultiChainAlignment=1');
+  await page.goto('/');
   await page.click('#viewer-column-A-alignedto-load-btn');
   await page.setInputFiles('#viewer-column-A-alignedto-file-input', path.resolve(__dirname, '../data/input/6XU6.cif'));
   await expect(page.getByRole('button', { name: /Hide 6XU6/i })).toBeVisible({ timeout: 120000 });
@@ -138,7 +138,7 @@ test('CU and CP use mixed correspondence and transform visible coordinates', asy
     await page.getByTestId(`viewer-column-${viewer}-chain-table-row-CU`).click();
   }
   await page.click('#generalcontrols-realign-btn');
-  const report = page.getByRole('status', { name: 'Experimental multi-chain alignment report' });
+  const report = page.getByRole('status', { name: 'Multi-chain alignment report' });
   await expect(report.getByRole('row')).toHaveCount(2, { timeout: 120000 });
   await expect(report).toContainText('Protein sequence (57.9% identity)');
   await expect(report).toContainText('55 / 96 (57.3%)');

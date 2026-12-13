@@ -18,6 +18,15 @@ import { alignDatasetUsingChains } from 'molstar/lib/extensions/ribocode/utils/g
 import { Vec3 } from 'molstar/lib/mol-math/linear-algebra';
 import { Structure, StructureElement, Unit } from 'molstar/lib/mol-model/structure';
 import { SortedArray } from 'molstar/lib/mol-data/int';
+import { fitExperimentalInitialAlignment } from './utils/experimentalInitialAlignment';
+
+vi.mock('./utils/experimentalInitialAlignment', async importOriginal => ({
+  ...await importOriginal<typeof import('./utils/experimentalInitialAlignment')>(),
+  parseExperimentalAlignmentModel: vi.fn().mockResolvedValue({}),
+  fitExperimentalInitialAlignment: vi.fn().mockReturnValue({
+    status: 'unfitted', reason: 'Mock structures have no RNA anchors.', matches: [],
+  }),
+}));
 
 vi.mock('./hooks/useSessionLoadModal', () => ({
   useSessionLoadModal: vi.fn((onSessionLoaded: any) => {
@@ -756,8 +765,77 @@ describe('App integration: AlignedTo and Aligned loading', () => {
   afterEach(() => {
     cleanup();
     delete (globalThis as any).__mockChainIds;
+    vi.mocked(fitExperimentalInitialAlignment).mockReturnValue({
+      status: 'unfitted', reason: 'Mock structures have no RNA anchors.', matches: [],
+    });
   });
 
+  it('uses the previous alignment and reports why RNA matching declined', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    render(<App />);
+    fireEvent.change(document.getElementById('viewer-column-A-alignedto-file-input')!, { target: { files: [loadTestFile('4ug0.cif')] } });
+    await waitFor(() => expect(document.getElementById('viewer-column-B-aligned-load-btn')).toBeEnabled());
+    fireEvent.change(document.getElementById('viewer-column-B-aligned-file-input')!, { target: { files: [loadTestFile('6xu8.cif')] } });
+    await waitFor(() => expect(screen.getByLabelText('Initial alignment result')).toHaveTextContent('existing initial alignment method'));
+    const calls = loadMoleculeFileToViewerMock.mock.calls.filter((args: any[]) => args[2] === false);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) expect(call[4]).toEqual({ rows: [1] });
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('Mock structures have no RNA anchors.'));
+    alertSpy.mockRestore();
+  });
+
+  it('restores a saved rigid initial fit and uses legacy data for old sessions', async () => {
+    const transform = { rotMat: [1, 0, 0, 0, 1, 0, 0, 0, 1], centroid: [1, 2, 3], centroidReference: [4, 5, 6] };
+    const files = { '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif') };
+    const session = {
+      viewerA: { moleculeAlignedTo: { filename: '4ug0.cif' } },
+      viewerB: { moleculeAligned: { filename: '6xu8.cif' } },
+      uiState: { initialAlignmentTransform: transform },
+    };
+    render(<App />);
+    await act(async () => (globalThis as any).__onSessionLoaded(session, files));
+    const calls = loadMoleculeFileToViewerMock.mock.calls.filter((args: any[]) => args[2] === false);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) expect(call[4]).toEqual(transform);
+    const saved = (globalThis as any).__getSessionState();
+    expect(saved.uiState.initialAlignmentTransform).toEqual(transform);
+    cleanup();
+    loadMoleculeFileToViewerMock.mockClear();
+    render(<App />);
+    await act(async () => (globalThis as any).__onSessionLoaded({ ...session, uiState: {} }, files));
+    const oldCalls = loadMoleculeFileToViewerMock.mock.calls.filter((args: any[]) => args[2] === false);
+    expect(oldCalls).toHaveLength(2);
+    for (const call of oldCalls) expect(call[4]).toEqual({ rows: [1] });
+  });
+
+  it('rejects invalid and incompatible saved initial fits instead of silently changing them', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const transform = { rotMat: [1, 0, 0, 0, 1, 0, 0, 0, 1], centroid: [1, 2, 3], centroidReference: [4, 5, 6] };
+    const files = { '4ug0.cif': loadTestFile('4ug0.cif'), '6xu8.cif': loadTestFile('6xu8.cif') };
+    const session = {
+      viewerA: { moleculeAlignedTo: { filename: '4ug0.cif' } },
+      viewerB: { moleculeAligned: { filename: '6xu8.cif' } },
+      uiState: { initialAlignmentTransform: transform },
+    };
+    render(<App />);
+    await act(async () => (globalThis as any).__onSessionLoaded({
+      ...session, uiState: { initialAlignmentTransform: { rotMat: [1] } },
+    }, files));
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid saved initial alignment transform'));
+    expect(loadMoleculeFileToViewerMock).not.toHaveBeenCalled();
+    await act(async () => (globalThis as any).__onSessionLoaded(session, files));
+    loadMoleculeFileToViewerMock.mockClear();
+    await act(async () => (globalThis as any).__onSessionLoaded({ ...session, uiState: {} }, files));
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('Reload the page before loading the session'));
+    expect(loadMoleculeFileToViewerMock).not.toHaveBeenCalled();
+    alertSpy.mockClear();
+    await act(async () => (globalThis as any).__onSessionLoaded({
+      ...session, viewerA: { moleculeAlignedTo: { filename: 'other.cif' } },
+    }, { ...files, 'other.cif': loadTestFile('other.cif') }));
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('Reload the page before loading the session'));
+    expect(loadMoleculeFileToViewerMock).not.toHaveBeenCalled();
+    alertSpy.mockRestore();
+  });
 
   it('renders chain zoom controls disabled before chain selection', async () => {
     render(<App />);

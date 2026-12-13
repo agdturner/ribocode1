@@ -32,12 +32,19 @@ describe('SyncContext', () => {
         console.log = originalLog;
     });
     it('throws if used outside provider', () => {
-        // Suppress error output for this test
         const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        expect(() => {
-            render(<ConsumerComponent />);
-        }).toThrow('useSync must be used within a SyncProvider');
-        spy.mockRestore();
+        const suppressExpectedError = (event: ErrorEvent) => {
+            if (event.message.includes('useSync must be used within a SyncProvider')) event.preventDefault();
+        };
+        window.addEventListener('error', suppressExpectedError, true);
+        try {
+            expect(() => {
+                render(<ConsumerComponent />);
+            }).toThrow('useSync must be used within a SyncProvider');
+        } finally {
+            window.removeEventListener('error', suppressExpectedError, true);
+            spy.mockRestore();
+        }
     });
 
     it('provides default state and allows updates', () => {

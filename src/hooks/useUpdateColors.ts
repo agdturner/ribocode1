@@ -47,8 +47,6 @@ export function useUpdateColors(
       chainColorMaps.set(themeName, themeChainColorMap);
       registerThemeIfNeeded(plugin, themeName, chainColorMaps);
       setIsColorsLoaded(true);
-      // eslint-disable-next-line no-console
-      console.log(`[useUpdateColors] Registered theme: ${themeName}`);
     } catch (err) {
       setIsColorsLoaded(false);
       // eslint-disable-next-line no-console

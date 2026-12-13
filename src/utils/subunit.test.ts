@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { vi } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import { CIF } from 'molstar/lib/mol-io/reader/cif';
 import { Structure } from 'molstar/lib/mol-model/structure';
 import { trajectoryFromMmCIF } from 'molstar/lib/mol-model-formats/structure/mmcif';
 import { getSubunitToChainIds, restoreSubunitOverrides, serializeSubunitOverrides } from './subunit';
+import { logTestDiagnostic } from './testDiagnostics';
 
 async function loadStructure(file: string) {
     return parseStructure(readFileSync(file, 'utf8'));
@@ -17,6 +18,25 @@ async function parseStructure(text: string) {
 }
 
 describe('subunit inference from real mmCIF metadata', () => {
+    for (const file of ['9HES.cif', '9H3G.cif', '9EHO.cif', '9SPJ.cif']) {
+        it.skipIf(!existsSync(`data/input/${file}`))(
+            `classifies explicitly annotated subunit proteins in optional ${file}`, async () => {
+            const result = getSubunitToChainIds(await loadStructure(`data/input/${file}`));
+            const large = result.evidence.find(row => /^Large ribosomal subunit protein uL\d/i.test(row.description));
+            const small = result.evidence.find(row => /^Small ribosomal subunit protein [ue]?S\d/i.test(row.description) && row.inferred === 'Small');
+            expect(large, `${file} should contain an explicit large subunit annotation`).toMatchObject({ inferred: 'Large' });
+            expect(small, `${file} should contain a small subunit annotation`).toMatchObject({ inferred: 'Small' });
+            const l41 = result.evidence.filter(row => /(?:ribosomal protein\s+(?:e)?l41\b|ribosomal subunit protein\s+(?:e)?l41(?!\d))/i.test(row.description));
+            for (const row of l41) expect(row).toMatchObject({ inferred: 'Other', reason: expect.stringContaining('exception') });
+            if (file === '9SPJ.cif') {
+                expect(result.evidence.find(row => row.description === 'Small ribosomal subunit protein eS32'))
+                    .toMatchObject({ inferred: 'Other', reason: expect.stringContaining('common name:') });
+            }
+            logTestDiagnostic(`[Optional classification ${file}] ${JSON.stringify(result.confidence.metrics)}\n`);
+            }, 120000,
+        );
+    }
+
     it.each(['6XU6.cif', '6xu8.cif'])('classifies annotated chains in %s without guessing chain prefixes', async file => {
         const structure = await loadStructure(`data/input/${file}`);
         const result = getSubunitToChainIds(structure);
@@ -66,6 +86,19 @@ it('keeps ambiguous mitochondrial-sized RNA, factors and arbitrary chain prefixe
         ['C', '23S ribosomal RNA'],
         ['X', '50S ribosomal protein L2'],
         ['Y', '30S ribosomal protein S3'],
+        ['P', 'Large ribosomal subunit protein uL22z'],
+        ['Q', 'Small ribosomal subunit protein eS32 eS32z/eS32y'],
+        ['R', 'Large ribosomal subunit protein eL41'],
+        ['T', 'Small ribosomal subunit protein uL22'],
+        ['U', 'ribosome assembly factor binding large ribosomal subunit protein uL22'],
+        ['V', 'Large ribosomal subunit protein RACK1'],
+        ['W', 'Large ribosomal subunit protein eL410'],
+        ['Z', 'Small ribosomal subunit protein eL41z'],
+        ['J', '60S ribosomal protein L41,Large ribosomal subunit protein eL41'],
+        ['K', 'Small ribosomal subunit protein eS32'],
+        ['M', 'Large ribosomal subunit protein uL22'],
+        ['N', 'uncharacterized protein'],
+        ['O', 'Large ribosomal subunit protein uL4 C-terminal domain-containing protein'],
     ];
     const cif = `data_test
 loop_
@@ -73,6 +106,12 @@ _entity.id
 _entity.type
 _entity.pdbx_description
 ${descriptions.map(([_, description], i) => `${i + 1} polymer '${description}'`).join('\n')}
+loop_
+_entity_name_com.entity_id
+_entity_name_com.name
+${descriptions.findIndex(([id]) => id === 'K') + 1} 'Large ribosomal subunit protein eL41'
+${descriptions.findIndex(([id]) => id === 'M') + 1} '40S ribosomal protein S3'
+${descriptions.findIndex(([id]) => id === 'N') + 1} '40S ribosomal protein S3'
 loop_
 _entity_poly.entity_id
 _entity_poly.type
@@ -98,10 +137,23 @@ _atom_site.auth_asym_id
 _atom_site.pdbx_PDB_model_num
 ${descriptions.map(([id], i) => `ATOM ${i + 1} C CA . GLY ${id} ${i + 1} 1 ? ${i} 0 0 1 10 1 ${id} 1`).join('\n')}
 `;
-    const result = getSubunitToChainIds(await parseStructure(cif));
-    for (const id of ['A', 'S', 'L']) expect(result.subunitToChainIds.get('Other')?.has(id)).toBe(true);
-    for (const id of ['C', 'X']) expect(result.subunitToChainIds.get('Large')?.has(id)).toBe(true);
-    expect(result.subunitToChainIds.get('Small')?.has('Y')).toBe(true);
+    const structure = await parseStructure(cif);
+    const result = getSubunitToChainIds(structure);
+    for (const id of ['A', 'S', 'L', 'R', 'T', 'U', 'V', 'Z', 'J', 'K', 'M', 'N', 'O']) expect(result.subunitToChainIds.get('Other')?.has(id), id).toBe(true);
+    for (const id of ['C', 'X', 'P', 'W']) expect(result.subunitToChainIds.get('Large')?.has(id), id).toBe(true);
+    for (const id of ['Y', 'Q']) expect(result.subunitToChainIds.get('Small')?.has(id), id).toBe(true);
+    expect(result.evidence.find(row => row.chainId === 'T')?.reason).toContain('Conflicting');
+    expect(result.evidence.find(row => row.chainId === 'R')?.reason).toContain('exception');
+    expect(result.evidence.find(row => row.chainId === 'K')?.reason).toContain('exception');
+    expect(result.evidence.find(row => row.chainId === 'K')?.reason).toContain('common name:');
+    expect(result.evidence.find(row => row.chainId === 'M')?.reason).toContain('Conflicting');
+    const withFamily = getSubunitToChainIds(structure, {
+        chainToUniprot: new Map([['N', 'P12345']]),
+        rpNameLookup: new Map([['P12345', 'eL2']]),
+    });
+    expect(withFamily.evidence.find(row => row.chainId === 'N')).toMatchObject({
+        inferred: 'Other', reason: expect.stringContaining('Conflicting'),
+    });
 });
 
 it('round trips and validates override state', () => {

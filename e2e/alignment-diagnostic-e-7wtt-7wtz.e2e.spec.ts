@@ -120,7 +120,6 @@ test('diagnostic: Align Chains on e reports metrics', async ({ page }) => {
   const multiMetrics = await multiMetricsHandle.jsonValue() as ChainRealignMetrics;
   expect(multiMetrics.alignedToChainId).toBe('e, E');
   expect(multiMetrics.alignedChainId).toBe('e, E');
-  // Current anchor fitting uses only slot 1; this characterizes the limitation.
-  expect(multiMetrics.atomPairCount).toBe(20);
+  expect(multiMetrics.atomPairCount).toBe(282);
   console.log('[E2E Alignment Metrics][7WTT->7WTZ][e,E->e,E]', multiMetrics);
 });

@@ -11,6 +11,13 @@
  */
 import { vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+vi.mock('./MolstarContainer', () => ({
+    default: ({ idPrefix }: { idPrefix?: string }) => (
+        <div id={idPrefix ? `${idPrefix}-molstar-container` : undefined}>
+            <div id={idPrefix ? `${idPrefix}-ribocode-viewer` : undefined} />
+        </div>
+    ),
+}));
 import ViewerColumn, { getMoleculeUIAlignedProps, idSuffix as viewerColumnIdSuffix } from './ViewerColumn';
 import { idSuffix as moleculeIdSuffix } from './Molecule';
 import { getLoadDataRowProps } from './ViewerColumn';
@@ -129,16 +136,11 @@ describe('ViewerColumn', () => {
         const alignedId = `${rootIdPrefix}-${moleculeIdSuffix}-${alignedLabel.replace(/\s+/g, '-').toLowerCase()}`;
         const alignedTo = document.getElementById(alignedToId);
         const aligned = document.getElementById(alignedId);
-        // Debug: log the DOM and ids
-        // eslint-disable-next-line no-console
-        console.log('alignedToId', alignedToId, 'alignedId', alignedId);
-        // eslint-disable-next-line no-console
-        console.log('container.innerHTML:', document.body.innerHTML);
         expect(alignedTo).toBeInTheDocument();
         expect(aligned).toBeInTheDocument();
     });
 
-    it('applies idPrefix to root and propagates to RibocodeViewer', () => {
+    it('applies idPrefix to the ViewerColumn and nested viewer roots', () => {
         const idPrefix = 'test-root';
         render(
             <ViewerColumn
@@ -155,7 +157,6 @@ describe('ViewerColumn', () => {
         // Root div id
         const root = document.getElementById(`${idPrefix}-${viewerColumnIdSuffix}-A`);
         expect(root).toBeInTheDocument();
-        // RibocodeViewer id
         const ribocodeViewer = document.getElementById(`${idPrefix}-${viewerColumnIdSuffix}-A-ribocode-viewer`);
         expect(ribocodeViewer).toBeInTheDocument();
     });

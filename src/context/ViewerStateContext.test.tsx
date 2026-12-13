@@ -8,7 +8,7 @@
  * @lastModified 2026-04-24
  * @see https://github.com/ribocode-slola/ribocode1
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ViewerStateProvider, useViewerStateContext } from './ViewerStateContext';
 
 describe('ViewerStateContext', () => {
@@ -43,9 +43,9 @@ describe('ViewerStateContext', () => {
         <TestComponent />
       </ViewerStateProvider>
     );
-    screen.getByText('Set Active Viewer B').click();
-    screen.getByText('Set ViewerA Ready').click();
-    screen.getByText('Set ViewerB Ready').click();
+    fireEvent.click(screen.getByText('Set Active Viewer B'));
+    fireEvent.click(screen.getByText('Set ViewerA Ready'));
+    fireEvent.click(screen.getByText('Set ViewerB Ready'));
     expect(await screen.findByTestId('active-viewer')).toHaveTextContent('B');
     expect(await screen.findByTestId('viewerA-ready')).toHaveTextContent('true');
     expect(await screen.findByTestId('viewerB-ready')).toHaveTextContent('true');

@@ -16,11 +16,14 @@ import { trajectoryFromMmCIF } from 'molstar/lib/mol-model-formats/structure/mmc
 import { alignDatasetsGeneral, computeBigCentroid } from 'molstar/lib/extensions/ribocode/utils/geometry';
 import { align } from 'molstar/lib/mol-model/sequence/alignment/alignment';
 import { getProteinOneLetterCode, getRnaOneLetterCode } from 'molstar/lib/mol-model/sequence/constants';
+import { logTestDiagnostic } from './testDiagnostics';
 
 type Atom = {
     type: string;
     name: string;
     chain: string;
+    authorChain?: string;
+    description?: string;
     residue: string;
     component: string;
     alt: string;
@@ -32,7 +35,7 @@ type Atom = {
 };
 type Pair = { moving: Atom; reference: Atom };
 
-async function readAtoms(filename: string): Promise<Atom[]> {
+async function readAtoms(filename: string, chainIds: 'author' | 'label' = 'author'): Promise<Atom[]> {
     const parsed = await CIF.parseText(fs.readFileSync(path.resolve(__dirname, '../../data/input', filename), 'utf8')).run();
     if (parsed.isError) throw new Error(parsed.message);
     const trajectory = await trajectoryFromMmCIF(parsed.result.blocks[0]).run();
@@ -47,7 +50,9 @@ async function readAtoms(filename: string): Promise<Atom[]> {
         return {
             type: atoms.type_symbol.value(i),
             name: atoms.label_atom_id.value(i),
-            chain: chains.auth_asym_id.value(chain),
+            chain: chainIds === 'label' ? chains.label_asym_id.value(chain) : chains.auth_asym_id.value(chain),
+            authorChain: chains.auth_asym_id.value(chain),
+            description: model.entities.data.pdbx_description.value(entity)?.join(', ') ?? '',
             residue: `${residues.auth_seq_id.value(residue)}:${residues.pdbx_PDB_ins_code.value(residue)}`,
             component: atoms.label_comp_id.value(i),
             alt: atoms.label_alt_id.value(i),
@@ -152,6 +157,75 @@ function compareSequences(reference: Atom[], moving: Atom[], kind: 'protein' | '
 }
 
 describe('initial alignment selector and correspondence diagnostics', () => {
+    it.skipIf(!['9HES.cif', '9H3G.cif'].every(file =>
+        fs.existsSync(path.resolve(__dirname, '../../data/input', file))))(
+        'investigates ambiguous RNA chain matches in optional 9HES/9H3G', async () => {
+            const reference = await readAtoms('9HES.cif', 'label');
+            const moving = await readAtoms('9H3G.cif', 'label');
+            const refChains = anchorChains(reference, "C4'");
+            const movChains = anchorChains(moving, "C4'");
+            const comparisons = Array.from(refChains.values()).flatMap(ref =>
+                Array.from(movChains.values()).map(mov => compareSequences(ref, mov, 'rna')));
+            const results = Array.from(refChains, ([chain, atoms]) => {
+                const ranked = comparisons.filter(candidate => candidate.referenceChain === chain).sort((a, b) => b.score - a.score);
+                const best = ranked[0];
+                if (!best) throw new Error(`No candidate for reference chain ${chain}`);
+                const tied = ranked.filter(candidate => candidate.score === best.score);
+                const reverse = comparisons.filter(candidate => candidate.movingChain === best.movingChain).sort((a, b) => b.score - a.score);
+                const reverseTied = reverse.filter(candidate => candidate.score === reverse[0].score);
+                const unique = tied.length === 1 && reverseTied.length === 1 && reverse[0].referenceChain === chain;
+                return { chain, atoms, best, tied, reverseTied, unique };
+            });
+            const target = results.find(result => result.chain === 'C');
+            expect(target).toBeDefined();
+            if (!target) throw new Error('Missing reference chain C');
+            expect(target.unique).toBe(false);
+            expect(target.atoms[0].description).toBe('Transfer RNA Phe GAA');
+            expect(target.tied.map(candidate => candidate.movingChain)).toEqual(['C', 'YB']);
+            expect(target.tied.every(candidate => candidate.identity === 1)).toBe(true);
+            const usable = results.filter(result => result.unique && result.best.identicalCount >= 20
+                && result.best.identity >= 0.9 && result.best.referenceIdenticalCoverage >= 0.8
+                && result.best.movingIdenticalCoverage >= 0.8);
+            const anchors = usable.flatMap(result => result.best.pairs);
+            expect(anchors.length).toBeGreaterThan(20);
+            expect(results.find(result => result.chain === 'XB')?.best.identicalCount).toBe(12);
+            expect(usable.map(result => result.chain)).toEqual(['A', 'B', 'D', 'WB']);
+            const fit = alignDatasetsGeneral(anchors.map(pair => pair.moving), anchors.map(pair => pair.reference), () => true);
+            const transform = (atom: Atom) => {
+                const x = atom.x - fit.centroid[0], y = atom.y - fit.centroid[1], z = atom.z - fit.centroid[2];
+                return [
+                    fit.rotmat[0] * x + fit.rotmat[1] * y + fit.rotmat[2] * z + fit.centroidReference[0],
+                    fit.rotmat[3] * x + fit.rotmat[4] * y + fit.rotmat[5] * z + fit.centroidReference[1],
+                    fit.rotmat[6] * x + fit.rotmat[7] * y + fit.rotmat[8] * z + fit.centroidReference[2],
+                ];
+            };
+            const authorKey = (atom: Atom) => JSON.stringify([atom.authorChain, atom.residue, atom.component, atom.name, atom.alt]);
+            const shared = identityPairs(moving, reference, authorKey);
+            const evaluate = (name: string) => {
+                const matched = shared.filter(pair => pair.reference.name === name);
+                return { pairs: matched.length, rmsd: rmsd(matched, transform) };
+            };
+            const candidateSummary = (candidate: ReturnType<typeof compareSequences>) => ({
+                reference: candidate.referenceChain, moving: candidate.movingChain,
+                referenceAuthor: refChains.get(candidate.referenceChain)?.[0].authorChain,
+                movingAuthor: movChains.get(candidate.movingChain)?.[0].authorChain,
+                score: candidate.score, pairs: candidate.identicalCount,
+                identity: candidate.identity, referenceCoverage: candidate.referenceIdenticalCoverage,
+                movingCoverage: candidate.movingIdenticalCoverage,
+                fittedRmsd: candidate.pairs.length ? rmsd(candidate.pairs, transform) : null,
+            });
+            logTestDiagnostic(`[9HES/9H3G RNA ambiguity] ${JSON.stringify({
+                chains: results.map(({ chain, atoms, best, tied, reverseTied, unique }) => ({
+                    label: chain, author: atoms[0].authorChain, description: atoms[0].description,
+                    observed: atoms.length, best: candidateSummary(best), tied: tied.map(candidateSummary),
+                    reverseTied: reverseTied.map(candidateSummary), unique,
+                })),
+                illustrativeUniqueChainFit: { chains: usable.map(result => result.chain), pairs: anchors.length,
+                    sharedPhosphorus: evaluate('P'), sharedProteinCA: evaluate('CA') },
+            })}\n`);
+        }, 120000,
+    );
+
     it('reports case-sensitive chain IDs that collide with the weak benchmark target', async () => {
         const fixtureCounts = new Map<string, Map<string, { atoms: number; ca: number; phosphorus: number }>>();
         for (const filename of ['7WTT.cif', '7WTZ.cif']) {
@@ -165,7 +239,7 @@ describe('initial alignment selector and correspondence diagnostics', () => {
                 if (atom.name === 'P' && atom.type === 'P') counts.phosphorus++;
                 chains.set(atom.chain, counts);
             }
-            console.log(`[Weak benchmark chain-case diagnostic][${filename}]`, Object.fromEntries(chains));
+            logTestDiagnostic(`[Weak benchmark chain-case diagnostic][${filename}]`, Object.fromEntries(chains));
             fixtureCounts.set(filename, chains);
         }
         expect(fixtureCounts.get('7WTT.cif')?.get('e')?.ca).toBe(20);
@@ -216,7 +290,7 @@ describe('initial alignment selector and correspondence diagnostics', () => {
             firstIdenticalPairs: pairs.slice(0, 5).map(pair =>
                 `${pair.reference.component} ${pair.reference.residue} -> ${pair.moving.component} ${pair.moving.residue}`),
         });
-        console.log(`[Observed Protein Sequence Correspondence][${referenceFile}->${movingFile}]`, {
+        logTestDiagnostic(`[Observed Protein Sequence Correspondence][${referenceFile}->${movingFile}]`, {
             referenceProteinChains: referenceChains.size,
             movingProteinChains: movingChains.size,
             sameChain: summarizeSequence(sameChain),
@@ -232,7 +306,7 @@ describe('initial alignment selector and correspondence diagnostics', () => {
             .toBe(chain === 'CU' ? 0 : 20);
         const referenceRna = anchorChains(reference, "C4'");
         const movingRna = anchorChains(moving, "C4'");
-        console.log(`[Polymer Metadata][${referenceFile}->${movingFile}]`, {
+        logTestDiagnostic(`[Polymer Metadata][${referenceFile}->${movingFile}]`, {
             excludedReferenceC4Candidates: Array.from(anchorChains(reference, "C4'", false))
                 .filter(([id]) => !referenceRna.has(id))
                 .map(([id, atoms]) => ({ chain: id, residues: atoms.length, type: atoms[0].entityType, subtype: atoms[0].entitySubtype })),
@@ -265,7 +339,7 @@ describe('initial alignment selector and correspondence diagnostics', () => {
                 uniqueReciprocal,
             };
         });
-        console.log(`[Observed RNA Reciprocal Correspondence][${referenceFile}->${movingFile}]`,
+        logTestDiagnostic(`[Observed RNA Reciprocal Correspondence][${referenceFile}->${movingFile}]`,
             JSON.stringify({
                 referenceChains: referenceRna.size,
                 movingChains: movingRna.size,
@@ -338,14 +412,14 @@ describe('initial alignment selector and correspondence diagnostics', () => {
                 })).filter(entry => entry.pairs >= 10).sort((a, b) => b.rmsd - a.rmsd).slice(0, 5),
             };
         });
-        console.log(`[Initial Alignment Selectors][${referenceFile}->${movingFile}][chain ${chain}]`, {
+        logTestDiagnostic(`[Initial Alignment Selectors][${referenceFile}->${movingFile}][chain ${chain}]`, {
             phosphorusCounts: { moving: movingP.length, reference: referenceP.length },
             orderedIdentityMatches: ordered.filter(pair => key(pair.moving) === key(pair.reference)).length,
             targetChainAuthorIdPairs: targetChain.length,
             targetChainComponentMatches: targetChain.filter(pair => pair.moving.component === pair.reference.component).length,
             rows,
         });
-        console.log(`[Per-chain Identity Residuals][${referenceFile}->${movingFile}]`,
+        logTestDiagnostic(`[Per-chain Identity Residuals][${referenceFile}->${movingFile}]`,
             JSON.stringify(rows.map(row => ({
                 selector: row.selector, chains: row.worstIdentityProteinChains,
             })), null, 2));
@@ -371,7 +445,7 @@ describe('initial alignment selector and correspondence diagnostics', () => {
                     independentChainFitRmsd: Math.sqrt(sumSq / sequence.pairs.length),
                 };
             });
-            console.log('[Weak-fixture Independent Sequence Chain Fits]', JSON.stringify(localFits, null, 2));
+            logTestDiagnostic('[Weak-fixture Independent Sequence Chain Fits]', JSON.stringify(localFits, null, 2));
         }
         for (const row of rows) {
             for (const metric of [row.fitRmsd, row.rnaRmsd, row.proteinRmsd, row.authorIdChainRmsd]) {
