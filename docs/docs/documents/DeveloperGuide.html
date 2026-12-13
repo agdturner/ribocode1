@@ -47,7 +47,7 @@
 </ul>
 </li>
 <li><a href="#roadmap">Roadmap</a></li>
-<li><a href="#session-fidelity-inventory-v017x">Session Fidelity Inventory (v0.17.x)</a></li>
+<li><a href="#session-fidelity-inventory-and-limitations">Session Fidelity: Inventory and Limitations</a></li>
 <li><a href="#tests">Tests</a>
 <ul>
 <li><a href="#test-file-structure">Test File Structure</a></li>
@@ -179,6 +179,15 @@ contains the version currently pinned by Ribocode.</p>
 </li>
 </ul>
 <p>The repository-root <code>public/</code> directory contains static assets for the PWA.</p>
+<h3 id="typescript-file-extensions" class="tsd-anchor-link">TypeScript file extensions<a href="#typescript-file-extensions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Use <code>.ts</code> for TypeScript files that do not contain JSX, such as utilities,
+types, hooks, contexts, and Playwright E2E tests. Use <code>.tsx</code> when a file
+contains JSX markup, most commonly React components and tests that render
+components. For example, <code>chain.ts</code> has no JSX, while <code>App.tsx</code> and
+<code>App.test.tsx</code> do. The <code>.tsx</code> extension tells the TypeScript compiler and
+editor to parse JSX; it does not indicate a different version of TypeScript.
+For tests, follow the same rule: use <code>.test.ts</code> without JSX and <code>.test.tsx</code>
+when the test includes JSX.</p>
 <p>Notes:</p>
 <ul>
 <li>Some UI components for loading dictionary/alignment data and for advanced visualization controls (e.g., fog, camera planes) exist but may be hidden or under development.</li>
@@ -715,10 +724,10 @@ commits).</li>
 <li><a href="ROADMAP.html">ROADMAP.md</a> for planned direction and upcoming themes.</li>
 <li><a href="https://github.com/ribocode-slola/ribocode1/issues">GitHub Issues</a> for concrete tasks, bugs, feature requests, and places to respond with fixes.</li>
 </ul>
-<h2 id="session-fidelity-inventory-v017x" class="tsd-anchor-link">Session Fidelity Inventory (v0.17.x)<a href="#session-fidelity-inventory-v017x" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>This historical inventory records session save/load parity for the v0.17.x
-roadmap workstream. It is not a complete guarantee for later features; check the
-current session tests and implementation when changing session behavior.</p>
+<h2 id="session-fidelity-inventory-and-limitations" class="tsd-anchor-link">Session Fidelity: Inventory and Limitations<a href="#session-fidelity-inventory-and-limitations" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>This inventory summarizes session save/load behavior and known limitations. It
+is not a complete guarantee for every feature; check the current session tests
+and implementation when changing session behavior.</p>
 <h3 id="parity-matrix" class="tsd-anchor-link">Parity Matrix<a href="#parity-matrix" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <table>
 <thead>
@@ -783,7 +792,7 @@ and shared-residue comparisons continue to use their existing slot positions.</p
 <li><code>Load</code> requires external files and opens a required-file picker when session references cannot be resolved automatically.</li>
 <li><code>Load All</code> can restore from embedded files in the session payload (<code>schemaVersion: 2</code>) and is the preferred collaboration/share path.</li>
 <li>When datasets cannot be reloaded, session UI state may still apply partially and the app surfaces a non-blocking alert.</li>
-<li>Non-persisted state listed above is intentionally out-of-scope for current v0.17.x parity.</li>
+<li>Non-persisted state listed above is intentionally out of scope for session round-trip behavior.</li>
 </ul>
 <h2 id="tests" class="tsd-anchor-link">Tests<a href="#tests" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>This project uses <a href="https://vitest.dev/">Vitest</a> and <a href="https://testing-library.com/docs/react-testing-library/intro/">@testing-library/react</a> for unit and component testing. Vitest is a modern, fast test runner with native ESM support, ideal for Vite-based projects.</p>
@@ -1056,6 +1065,9 @@ personal email addresses to source-file metadata.</p>
 <li><a href="#notes-on-environment-files"><span>Notes on <wbr/>Environment <wbr/>Files</span></a></li>
 <li><a href="#deployment-overview"><span>Deployment overview</span></a></li></ul></li></ul></li>
 <li><a href="#source-code-overview"><span>Source <wbr/>Code <wbr/>Overview</span></a></li>
+<li>
+<ul>
+<li><a href="#typescript-file-extensions"><span>Type<wbr/>Script file extensions</span></a></li></ul></li>
 <li><a href="#theme-system-architecture-important"><span>Theme <wbr/>System <wbr/>Architecture (<wbr/>Important)</span></a></li>
 <li>
 <ul>
@@ -1120,7 +1132,7 @@ personal email addresses to source-file metadata.</p>
 <li><a href="#maintainer-override-policy"><span>Maintainer override policy</span></a></li>
 <li><a href="#github-settings-for-single-maintainer-operation"><span>Git<wbr/>Hub settings for single-<wbr/>maintainer operation</span></a></li></ul></li>
 <li><a href="#roadmap"><span>Roadmap</span></a></li>
-<li><a href="#session-fidelity-inventory-v017x"><span>Session <wbr/>Fidelity <wbr/>Inventory (v0.17.x)</span></a></li>
+<li><a href="#session-fidelity-inventory-and-limitations"><span>Session <wbr/>Fidelity: <wbr/>Inventory and <wbr/>Limitations</span></a></li>
 <li>
 <ul>
 <li><a href="#parity-matrix"><span>Parity <wbr/>Matrix</span></a></li>
