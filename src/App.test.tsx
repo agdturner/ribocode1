@@ -245,6 +245,7 @@ describe('App chain realign zoom helper', () => {
         target: [4, 5, 6],
         up: [0, 0, 1],
         radius: 37,
+        radiusMax: 40,
       })),
     };
     const targetCamera = {
@@ -254,6 +255,7 @@ describe('App chain realign zoom helper', () => {
         target: [7, 8, 9],
         up: [0, 1, 0],
         radius: 11,
+        radiusMax: 20,
       },
       setState: vi.fn(),
     };
@@ -281,6 +283,7 @@ describe('App chain realign zoom helper', () => {
       target: [4, 5, 6],
       up: [0, 0, 1],
       radius: 37,
+      radiusMax: 40,
     }));
     expect(requestDraw).toHaveBeenCalled();
   });

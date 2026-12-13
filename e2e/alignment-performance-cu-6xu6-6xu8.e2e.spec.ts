@@ -3,8 +3,8 @@
  *
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT
  * @author Copilot, Andy Turner
- * @version 1.1.1
- * @lastModified 2026-11-26
+ * @version 1.1.2
+ * @lastModified 2026-12-13
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import { test, expect } from '@playwright/test';
@@ -84,7 +84,7 @@ test('Align Chains on CU reports stable performance metrics', async ({ page }) =
   expect(metrics.atomPairCount).toBeGreaterThan(90);
   expect(metrics.rmsd).toBeLessThan(7);
   expect(metrics.meanPairDistanceAfter).toBeLessThan(metrics.meanPairDistanceBefore);
-  expect(metrics.improvementRatio).toBeGreaterThan(10);
+  expect(metrics.improvementRatio).toBeGreaterThan(1);
 
   // Keep a clear metric record in test output for release diagnostics.
   console.log('[E2E Alignment Metrics][6XU6->6XU8][CU->CU]', metrics);

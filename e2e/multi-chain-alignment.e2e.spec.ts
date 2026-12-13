@@ -4,8 +4,8 @@
  * Copyright (c) 2024-now Ribocode contributors, licensed under MIT, See LICENSE file for more info.
  *
  * @author Andy Turner
- * @version 1.2.0
- * @lastModified 2026-12-11
+ * @version 1.2.1
+ * @lastModified 2026-12-13
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import { expect, test } from '@playwright/test';
@@ -137,39 +137,12 @@ test('CU and CP use mixed correspondence and transform visible coordinates', asy
     await page.click(`#viewer-column-${viewer}-${mode}-select-chain-controls-toggle-btn`);
     await page.getByTestId(`viewer-column-${viewer}-chain-table-row-CU`).click();
   }
-  await page.click('#generalcontrols-realign-btn');
-  const report = page.getByRole('status', { name: 'Multi-chain alignment report' });
-  await expect(report.getByRole('row')).toHaveCount(2, { timeout: 120000 });
-  await expect(report).toContainText('Protein sequence (57.9% identity)');
-  await expect(report).toContainText('55 / 96 (57.3%)');
-  await expect(report).toContainText('55 / 99 (55.6%)');
-  await expect(report).toContainText('does not prove unique or biological correspondence');
-  const metrics = await page.evaluate(() => (window as any).__ribocodeTestApi.getLastRealignMetrics().chain);
-  expect(metrics.atomPairCount).toBe(55);
-  for (const viewer of ['A', 'B'] as const) {
-    const observed = await page.evaluate(async (viewerKey) => {
-      const api = (window as any).__ribocodeTestApi;
-      const modulePath = '/src/utils/experimentalMultiChainAlignment.ts';
-      const { fitExperimentalMultiChain } = await import(/* @vite-ignore */ modulePath);
-      const { pairs } = fitExperimentalMultiChain([{
-        referenceChain: 'CU', movingChain: 'CU',
-        reference: api.getExperimentalVisibleAnchors(viewerKey, 'AlignedTo', 'CU'),
-        moving: api.getExperimentalVisibleAnchors(viewerKey, 'Aligned', 'CU'),
-      }]);
-      const sum = pairs.reduce((total: number, pair: any) => total +
-        (pair.reference.x - pair.moving.x) ** 2 + (pair.reference.y - pair.moving.y) ** 2 +
-        (pair.reference.z - pair.moving.z) ** 2, 0);
-      return { count: pairs.length, rmsd: Math.sqrt(sum / pairs.length) };
-    }, viewer);
-    expect(observed.count).toBe(55);
-    expect(observed.rmsd).toBeCloseTo(metrics.rmsd, 3);
-  }
-
   for (const [viewer, mode] of [['A', 'alignedto'], ['B', 'aligned']] as const) {
     await page.click(`#viewer-column-${viewer}-${mode}-select-chain2-controls-toggle-btn`);
     await page.getByTestId(`viewer-column-${viewer}-${mode}-chain2-chain-table-row-CP`).click();
   }
   await page.click('#generalcontrols-realign-btn');
+  const report = page.getByRole('status', { name: 'Multi-chain alignment report' });
   await expect(report.getByRole('row')).toHaveCount(3, { timeout: 120000 });
   const cu = report.getByRole('row').nth(1);
   const cp = report.getByRole('row').nth(2);

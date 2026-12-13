@@ -29,7 +29,7 @@ Welcome to the Ribocode Developer Guide!
   - [Source-file metadata](#source-file-metadata)
   - [Release checklist](#release-checklist)
 - [Roadmap](#roadmap)
-- [Session Fidelity Inventory (v0.17.x)](#session-fidelity-inventory-v017x)
+- [Session Fidelity: Inventory and Limitations](#session-fidelity-inventory-and-limitations)
 - [Tests](#tests)
   - [Test File Structure](#test-file-structure)
   - [Creating Tests](#creating-tests)
@@ -155,6 +155,17 @@ Configuration files are in the top-level directory. The main source code is in t
   - `serviceWorkerRegistration.ts`: Registers or unregisters the service worker as needed.
 
 The repository-root `public/` directory contains static assets for the PWA.
+
+### TypeScript file extensions
+
+Use `.ts` for TypeScript files that do not contain JSX, such as utilities,
+types, hooks, contexts, and Playwright E2E tests. Use `.tsx` when a file
+contains JSX markup, most commonly React components and tests that render
+components. For example, `chain.ts` has no JSX, while `App.tsx` and
+`App.test.tsx` do. The `.tsx` extension tells the TypeScript compiler and
+editor to parse JSX; it does not indicate a different version of TypeScript.
+For tests, follow the same rule: use `.test.ts` without JSX and `.test.tsx`
+when the test includes JSX.
 
 Notes:
 - Some UI components for loading dictionary/alignment data and for advanced visualization controls (e.g., fog, camera planes) exist but may be hidden or under development.
@@ -748,11 +759,11 @@ Developers looking for contributions should consult both:
 - [ROADMAP.md](./ROADMAP.md) for planned direction and upcoming themes.
 - [GitHub Issues](https://github.com/ribocode-slola/ribocode1/issues) for concrete tasks, bugs, feature requests, and places to respond with fixes.
 
-## Session Fidelity Inventory (v0.17.x)
+## Session Fidelity: Inventory and Limitations
 
-This historical inventory records session save/load parity for the v0.17.x
-roadmap workstream. It is not a complete guarantee for later features; check the
-current session tests and implementation when changing session behavior.
+This inventory summarizes session save/load behavior and known limitations. It
+is not a complete guarantee for every feature; check the current session tests
+and implementation when changing session behavior.
 
 ### Parity Matrix
 
@@ -801,7 +812,7 @@ and shared-residue comparisons continue to use their existing slot positions.
 - `Load` requires external files and opens a required-file picker when session references cannot be resolved automatically.
 - `Load All` can restore from embedded files in the session payload (`schemaVersion: 2`) and is the preferred collaboration/share path.
 - When datasets cannot be reloaded, session UI state may still apply partially and the app surfaces a non-blocking alert.
-- Non-persisted state listed above is intentionally out-of-scope for current v0.17.x parity.
+- Non-persisted state listed above is intentionally out of scope for session round-trip behavior.
 
 
 ## Tests
