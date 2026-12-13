@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>decisions/ADR-0001-alignment-quality-gates | ribocode1 - v0.30.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.30.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>decisions/ADR-0001-alignment-quality-gates | ribocode1 - v0.31.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.31.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -15,6 +15,13 @@
 <li>Date: 2026-10-13</li>
 <li>Decision Makers: Ribocode maintainers</li>
 </ul>
+<h2 id="initial-rna-alignment-integration-2026-12-11" class="tsd-anchor-link">Initial RNA alignment integration (2026-12-11)<a href="#initial-rna-alignment-integration-2026-12-11" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>The previous developer-only RNA-anchor fit is now attempted for normal
+initial loads. If matching declines, Ribocode reports the reason and uses the
+previous initial alignment instead. The applied rigid baseline is saved
+separately from manual structure transforms; older sessions without it use
+the legacy baseline. The experimental shape orientation remains offline.
+Earlier investigation notes below describe behavior at their stated dates.</p>
 <h2 id="multi-chain-fitting-handoff-2026-11-24" class="tsd-anchor-link">Multi-chain fitting handoff (2026-11-24)<a href="#multi-chain-fitting-handoff-2026-11-24" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>PR #170 was merged into shared <code>main</code>. Local <code>main</code> was fast-forwarded to merge
 commit <code>a5aa56bb2d918d73d799d9da045b7fe3a8dfc063</code>; the current work branch
@@ -22,12 +29,13 @@ commit <code>a5aa56bb2d918d73d799d9da045b7fe3a8dfc063</code>; the current work b
 updated. Ribocode pins Mol* commit <code>901cef218be8f231ebb749160e83d586be77ab34</code>,
 which is reachable from the shared Mol* <code>investigate/ribocode-on-5.13.1</code> branch.
 Keep that branch available while Ribocode depends on it.</p>
-<p>The <strong>developer-only multi-chain fitting experiment</strong> is implemented behind
-<code>?experimentalMultiChainAlignment=1</code>. Production alignment remains unchanged.
-The agreed design:</p>
+<p>The developer-only multi-chain fitting experiment described below was promoted
+to the normal Align Chains flow for selections containing multiple chain pairs
+in v0.31.0. Single-chain alignment retains its previous fitting path. The
+implementation follows the agreed design:</p>
 <ul>
 <li>Pair selected chains by slot, including fixed and dynamic slots. Block the
-experimental fit with an explicit explanation if either side of an occupied
+fit with an explicit explanation if either side of an occupied
 slot is missing or ambiguous; never silently omit a selected pair.</li>
 <li>Prefer at least 10 unambiguous shared residue-key anchors per pair. If these
 are insufficient, use the explicitly reported protein sequence fallback subject
@@ -38,16 +46,14 @@ automatically exclude displaced chains. Show a persistent in-page report
 with each pair's matched and observed anchor counts, coverage, shared-fit
 RMSD and individual-fit RMSD so users can assess trade-offs.</li>
 </ul>
-<p>The default path in <code>src/App.tsx</code> still collects only the first two chain slots;
-its anchor path uses only the first pair and its fallback can pair residues by
-order. The experiment instead matches author residue number, insertion code and
+<p>The multi-pair path matches author residue number, insertion code and
 component, excludes duplicate keys and counts unmatched observed anchors in
 coverage. Unknown insertion codes are treated as blank, with an explicit report
 warning and count, to allow the 7WTT/7WTZ fixtures to be investigated. This is
 an assumption, not evidence that the codes are actually blank. The 6XU6/6xu8
 CU pair instead needs the sequence fallback: its 55 identical observed residues
 have no shared author numbers. See the
-<a href="AlignmentTesting.html#developer-only-multi-chain-fit">alignment testing reference</a>
+<a href="AlignmentTesting.html#correspondence-aware-multi-chain-fit">alignment testing reference</a>
 for use and limitations.</p>
 <p>Focused tests cover the e/E and T/F/K fixtures, incomplete slots, duplicate
 keys, multiple anchor types and degenerate fits. Browser checks cover the
@@ -58,11 +64,11 @@ records have no insertion code; the warning remains appropriate.</p>
 <p>Deliberately mismatched CP/CO passes the current ten-key rule with only 14
 matches and an individual RMSD of approximately 20.135 Angstrom. Conversely,
 CP/CU is rejected by the sequence trace safeguard. Acceptance does not validate
-correspondence. The experimental report warns per row when residue-key
+correspondence. The multi-chain report warns per row when residue-key
 coverage is below 50% on either side but still applies the fit; exactly 50%
 does not warn. This also warns for the previously studied low-coverage e/e
 pair without excluding it. Stricter quality criteria remain an
-open policy decision; the experiment must not be presented as production-ready.
+open policy decision; the report should continue to make these limitations clear.
 Broader
 structure validation, experimental initial-alignment session round trips and a
 production correspondence/weighting policy remain outstanding before release
@@ -80,7 +86,7 @@ default PR command passes under all conditions.</li>
 <li>Experimental session round trips and broader structure validation remain
 outstanding; the initial-alignment experiment is not production-qualified.</li>
 </ul>
-<h2 id="current-investigation-status-2026-11-23" class="tsd-anchor-link">Current investigation status (2026-11-23)<a href="#current-investigation-status-2026-11-23" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<h2 id="historical-investigation-snapshot-2026-11-23" class="tsd-anchor-link">Historical investigation snapshot (2026-11-23)<a href="#historical-investigation-snapshot-2026-11-23" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ul>
 <li>Weak-case follow-up: both 7WTT and 7WTZ contain distinct author chains <code>E</code>
 and <code>e</code>. Case-sensitive anchor, atom and residue lookup now distinguishes them,
@@ -631,9 +637,10 @@ succeeded, so the submodule URL does not need to change for this checkpoint.</p>
 <h3>On This Page</h3></summary>
 <div class="tsd-accordion-details"><a href="#adr-0001-alignment-quality-gates-and-ownership-split"><span>ADR-<wbr/>0001: <wbr/>Alignment <wbr/>Quality <wbr/>Gates and <wbr/>Ownership <wbr/>Split</span></a>
 <ul>
+<li><a href="#initial-rna-alignment-integration-2026-12-11"><span>Initial <wbr/>RNA alignment integration (2026-<wbr/>12-<wbr/>11)</span></a></li>
 <li><a href="#multi-chain-fitting-handoff-2026-11-24"><span>Multi-<wbr/>chain fitting handoff (2026-<wbr/>11-<wbr/>24)</span></a></li>
 <li><a href="#validation-update-2026-11-24"><span>Validation update (2026-<wbr/>11-<wbr/>24)</span></a></li>
-<li><a href="#current-investigation-status-2026-11-23"><span>Current investigation status (2026-<wbr/>11-<wbr/>23)</span></a></li>
+<li><a href="#historical-investigation-snapshot-2026-11-23"><span>Historical investigation snapshot (2026-<wbr/>11-<wbr/>23)</span></a></li>
 <li><a href="#context"><span>Context</span></a></li>
 <li><a href="#decision"><span>Decision</span></a></li>
 <li><a href="#quality-gates"><span>Quality <wbr/>Gates</span></a></li>
@@ -651,7 +658,7 @@ succeeded, so the submodule URL does not need to change for this checkpoint.</p>
 <li><a href="#sourceruntime-geometry-reconciliation-2026-11-23"><span>Source/runtime geometry reconciliation (2026-<wbr/>11-<wbr/>23)</span></a></li></ul></li>
 <li><a href="#consequences"><span>Consequences</span></a></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.30.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.31.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

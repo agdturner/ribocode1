@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>AlignmentTesting | ribocode1 - v0.30.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.30.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>AlignmentTesting | ribocode1 - v0.31.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.31.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -39,10 +39,10 @@ case-sensitive lookup, the <code>e</code> fit uses 20 pairs out of 55 moving C-a
 anchors and measured 0.354 Angstrom RMSD. This limited coverage does not
 establish general fit quality. Earlier 262-pair results used the wrong chain.</li>
 <li>The current fit already includes both rotation and translation, so adding a second translation pass is not expected to fix weak fits by itself.</li>
-<li>Multi-chain anchor fitting currently uses only the first selected chain pair;
-the metric's chain ID list alone does not establish that later pairs contributed.
-The e/E browser diagnostic records this limitation; it is not a quality gate
-for a combined fit.</li>
+<li>When multiple chain pairs are selected, the application now fits all selected
+pairs together using residue correspondence. The e/E browser diagnostic
+verifies 282 matched anchors contribute to one shared fit. Single-chain
+alignment retains its existing fitting path.</li>
 <li>A robust outlier-trim re-fit experiment was evaluated and did not improve the 7WTT/7WTZ e-case.</li>
 </ul>
 <h3 id="offline-multi-chain-weighting-diagnostic" class="tsd-anchor-link">Offline multi-chain weighting diagnostic<a href="#offline-multi-chain-weighting-diagnostic" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
@@ -65,14 +65,13 @@ gave 0.415 and 0.353 Angstrom. Individual fits were 0.354 and 0.316 Angstrom.
 These particular pairs agree well; e has only 20/55 moving-anchor coverage.
 Synthetic conflicting pairs also check that the weighting changes the compromise.
 These measurements do not choose a production weighting policy.</p>
-<h3 id="developer-only-multi-chain-fit" class="tsd-anchor-link">Developer-only multi-chain fit<a href="#developer-only-multi-chain-fit" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<p>Open the app with <code>?experimentalMultiChainAlignment=1</code> to enable the
-experimental Align Chains path; without the flag the existing behavior is
-unchanged. Select corresponding chains in the same slot on each side and press
-Align Chains. Every occupied fixed or dynamic slot must have a chain on both
-sides. A failed or ambiguous pair blocks the entire fit; it is not silently
-excluded.</p>
-<p>The experiment uses the first anchor type in <code>P</code>, <code>CA</code>, <code>C4'</code>, <code>C1'</code> order
+<h3 id="correspondence-aware-multi-chain-fit" class="tsd-anchor-link">Correspondence-aware multi-chain fit<a href="#correspondence-aware-multi-chain-fit" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Select corresponding chains in the same slot on each side and press Align
+Chains. When multiple pairs are selected, every occupied fixed or dynamic slot
+must have a chain on both sides. A failed or ambiguous pair blocks the entire
+fit; it is not silently excluded. A single selected pair continues to use the
+existing single-chain fitting path.</p>
+<p>The multi-chain fitter uses the first anchor type in <code>P</code>, <code>CA</code>, <code>C4'</code>, <code>C1'</code> order
 with at least ten unique matches for each chain pair. A match uses author
 residue number, insertion code and component; duplicate keys are excluded,
 and missing author numbers or components cannot match. Unknown insertion codes
@@ -81,10 +80,10 @@ this assumption and counts affected pairs. These keys do not establish sequence
 correspondence and cannot handle renumbered chains reliably.
 If residue-key coverage is below 50% on either side, the affected report row
 warns, but the fit is still applied and no chain is excluded. Exactly 50%
-does not trigger this warning. The threshold is an experimental prompt to
+does not trigger this warning. The threshold is a prompt to
 inspect the result, not a correctness guarantee; even a high-coverage match
 can be wrong.</p>
-<p>If no anchor type has ten key matches, the experiment tries a protein-only
+<p>If no anchor type has ten key matches, the fitter tries a protein-only
 sequence fallback using observed C-alpha anchors ordered by <code>label_seq_id</code>.
 It rejects non-protein anchors, missing or duplicate sequence positions and
 alignments larger than 2,000,000 matrix cells. Mol* aligns the observed amino
@@ -92,7 +91,7 @@ acid sequences using BLOSUM62; only identical known amino acids become pairs.
 It requires at least ten pairs, at least 50% identity among aligned positions
 and at least 50% matched-anchor coverage on each side. Forward and reversed
 sequence alignments must produce the same identical-residue pairs. These
-thresholds and the two-trace check are experimental safeguards, not proof of a
+thresholds and the two-trace check are conservative safeguards, not proof of a
 unique or biologically correct alignment; missing residues, repeats and
 divergence remain sources of uncertainty. RNA does not have a sequence
 fallback. No ordered atom pairing is used.</p>
@@ -101,8 +100,9 @@ shows the last applied fit's correspondence method, sequence identity when
 applicable, per-pair coverage, shared-fit RMSD and independent fit RMSD.
 Observed counts include finite anchors of the chosen type even if they
 cannot be matched. The report is not saved with sessions and may describe an
-earlier selection after the user changes chains. The experiment is not a
-production correspondence policy or a recommendation to deselect chains.</p>
+earlier selection after the user changes chains. The fit is applied even when
+coverage is low; the warnings are prompts to inspect the result, not a
+correctness guarantee or a recommendation to deselect chains.</p>
 <h4 id="6xu66xu8-cu-and-cp-observation" class="tsd-anchor-link">6XU6/6xu8 CU and CP observation<a href="#6xu66xu8-cu-and-cp-observation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
 <p>A manual CU/CP selection and the automated fixture test both produce one shared
 fit with 240 pairs. CU uses 55 protein-sequence pairs (57.9% identity; 55/96
@@ -437,7 +437,7 @@ transform, not a measured molecular hinge angle. At the centroid of all
 moving matched P anchors, the 1363-1377 local transform places that point
 153.352 Å from its global-fit position; this defined point avoids interpreting
 a raw translation vector that depends on the coordinate origin. The local
-fit's RMSD is independently checked against the experimental fitter. All 15
+fit's RMSD is independently checked against the multi-chain fitter. All 15
 core pairs are also present in both sequence traces, though that does not
 prove they are biologically correct.</p>
 <p>The 15-pair region can be aligned locally despite its large global-fit
@@ -447,7 +447,7 @@ unit. This is compatible with local rearrangement, but neither a small local
 training RMSD nor this comparison alone proves flexibility, tangling,
 modelling error, or a particular biological mechanism. No automatic fit or
 rejection policy follows from these selected examples.</p>
-<pre><code class="sh"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">test</span><span class="hl-1"> </span><span class="hl-5">--</span><span class="hl-1"> </span><span class="hl-5">--run</span><span class="hl-1"> </span><span class="hl-2">src/utils/experimentalMultiChainAlignment.test.ts</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">test</span><span class="hl-1"> </span><span class="hl-5">--</span><span class="hl-1"> </span><span class="hl-5">--run</span><span class="hl-1"> </span><span class="hl-2">src/utils/correspondenceSafeguardsDiagnostic.test.ts</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">test</span><span class="hl-1"> </span><span class="hl-5">--</span><span class="hl-1"> </span><span class="hl-5">--run</span><span class="hl-1"> </span><span class="hl-2">src/utils/rna18sAlignmentDiagnostic.test.ts</span><br/><span class="hl-3">PW_E2E_FORCE_WEBGL</span><span class="hl-1">=</span><span class="hl-2">1</span><span class="hl-1"> </span><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">playwright</span><span class="hl-1"> </span><span class="hl-2">test</span><span class="hl-1"> </span><span class="hl-2">e2e/experimental-multi-chain-alignment.e2e.spec.ts</span><span class="hl-1"> </span><span class="hl-5">--workers=1</span>
+<pre><code class="sh"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">test</span><span class="hl-1"> </span><span class="hl-5">--</span><span class="hl-1"> </span><span class="hl-5">--run</span><span class="hl-1"> </span><span class="hl-2">src/utils/experimentalMultiChainAlignment.test.ts</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">test</span><span class="hl-1"> </span><span class="hl-5">--</span><span class="hl-1"> </span><span class="hl-5">--run</span><span class="hl-1"> </span><span class="hl-2">src/utils/correspondenceSafeguardsDiagnostic.test.ts</span><br/><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">test</span><span class="hl-1"> </span><span class="hl-5">--</span><span class="hl-1"> </span><span class="hl-5">--run</span><span class="hl-1"> </span><span class="hl-2">src/utils/rna18sAlignmentDiagnostic.test.ts</span><br/><span class="hl-3">PW_E2E_FORCE_WEBGL</span><span class="hl-1">=</span><span class="hl-2">1</span><span class="hl-1"> </span><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">playwright</span><span class="hl-1"> </span><span class="hl-2">test</span><span class="hl-1"> </span><span class="hl-2">e2e/multi-chain-alignment.e2e.spec.ts</span><span class="hl-1"> </span><span class="hl-5">--workers=1</span>
 </code><button type="button">Copy</button></pre>
 
 <h3 id="conflicting-chain-fixture" class="tsd-anchor-link">Conflicting chain fixture<a href="#conflicting-chain-fixture" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
@@ -550,7 +550,7 @@ have different overall RMSD denominators and should be compared per pair.</p>
 <li><a href="#post-alignment-camera-and-clipping-checks"><span>Post-<wbr/>alignment camera and clipping checks</span></a></li>
 <li><a href="#molecular-fit-and-benchmark-checks"><span>Molecular fit and benchmark checks</span></a></li>
 <li><a href="#offline-multi-chain-weighting-diagnostic"><span>Offline multi-<wbr/>chain weighting diagnostic</span></a></li>
-<li><a href="#developer-only-multi-chain-fit"><span>Developer-<wbr/>only multi-<wbr/>chain fit</span></a></li>
+<li><a href="#correspondence-aware-multi-chain-fit"><span>Correspondence-<wbr/>aware multi-<wbr/>chain fit</span></a></li>
 <li>
 <ul>
 <li><a href="#6xu66xu8-cu-and-cp-observation"><span>6<wbr/>XU6/6xu8 <wbr/>CU and <wbr/>CP observation</span></a></li>
@@ -559,7 +559,7 @@ have different overall RMSD denominators and should be compared per pair.</p>
 <li><a href="#exploratory-local-fits"><span>Exploratory local fits</span></a></li></ul></li>
 <li><a href="#conflicting-chain-fixture"><span>Conflicting chain fixture</span></a></li></ul></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.30.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.31.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

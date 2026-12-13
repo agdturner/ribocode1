@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>ROADMAP | ribocode1 - v0.30.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.30.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>ROADMAP | ribocode1 - v0.31.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.31.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -18,62 +18,20 @@
 <li>Consider feature requests from Ribocode project as a second priority.</li>
 <li>Refer to issues made via GitHub.</li>
 </ul>
-<h2 id="planned-versions" class="tsd-anchor-link">Planned Versions<a href="#planned-versions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<h3 id="v0310-new-ui-style" class="tsd-anchor-link">v0.31.0 New UI Style<a href="#v0310-new-ui-style" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<h2 id="recently-completed" class="tsd-anchor-link">Recently Completed<a href="#recently-completed" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<h3 id="v0320" class="tsd-anchor-link">v0.32.0<a href="#v0320" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul>
+<li>Released the planned UI style work tracked by:</li>
 <li><a href="https://github.com/ribocode-slola/ribocode1/issues/129">https://github.com/ribocode-slola/ribocode1/issues/129</a></li>
 <li><a href="https://github.com/ribocode-slola/ribocode1/issues/134">https://github.com/ribocode-slola/ribocode1/issues/134</a></li>
 <li><a href="https://github.com/ribocode-slola/ribocode1/issues/188">https://github.com/ribocode-slola/ribocode1/issues/188</a></li>
 </ul>
-<h3 id="v0320-improve-alignment-quality" class="tsd-anchor-link">v0.32.0 Improve alignment quality.<a href="#v0320-improve-alignment-quality" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<h2 id="planned-versions" class="tsd-anchor-link">Planned Versions<a href="#planned-versions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<h3 id="v0330-investigate-alignment-correspondence-safeguards" class="tsd-anchor-link">v0.33.0 Investigate alignment correspondence safeguards.<a href="#v0330-investigate-alignment-correspondence-safeguards" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul>
-<li>Maintain objective benchmark tracking for:
-<ul>
-<li>6XU6/6XU8 chain CU -&gt; CU (stable reference case)</li>
-<li>7WTT/7WTZ chain e -&gt; e (known weak case)</li>
+<li>Investigate difficult and partial chain-pair cases where correspondence coverage is low, ambiguous, or produces a poor shared fit. Define when the application should warn, request confirmation, or block the fit.</li>
+<li>Make further algorithm or policy changes only when supported by reproducible cases, and validate them against the existing strong CU -&gt; CU and weak e -&gt; e regression fixtures.</li>
 </ul>
-</li>
-<li>Prioritize correspondence and pairing quality improvements over translation-only post-adjustments.</li>
-<li>Investigate and expand automated coverage for residue-correspondence-based chain alignment behavior.</li>
-<li>Accept changes only when weak-case metrics improve without regressing stable-case metrics.</li>
-</ul>
-<h4 id="investigation-note-2026-10-17-initial-load-orientation-mismatch" class="tsd-anchor-link">Investigation note (2026-10-17): initial load orientation mismatch<a href="#investigation-note-2026-10-17-initial-load-orientation-mismatch" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
-<p>This is a historical note, not the current investigation status. Subsequent
-diagnostics and the developer-only correspondence experiment are described in the
-<a href="decisions_ADR-0001-alignment-quality-gates.html#current-investigation-status-2026-11-23">alignment decision record</a>.
-The improved initial fit remains disabled in production.</p>
-<ul>
-<li>Symptom reported: for 6XU6/6XU8, initial Aligned display in viewer B can appear ~180-degree rotated relative to viewer A before any manual selection/re-align.</li>
-<li>Important constraint: do not rely on pre-selected chains for initial auto-alignment because shared chain identity is not generally known in advance.</li>
-<li>Work attempted:
-<ul>
-<li>Re-tested historical Molstar alignment boundaries (centroid mapping and shared-atom fallback commits).</li>
-<li>Tried broader initial atom selector policy (<code>P</code> + <code>C</code>) for first-load alignment.</li>
-<li>Tried first-load camera orientation synchronization/re-application between viewers.</li>
-<li>Tried chain-aware initial alignment payload/correspondence in Molstar.</li>
-</ul>
-</li>
-<li>Outcome so far:
-<ul>
-<li>Chain realign metrics remained stable and good for CU-&gt;CU.</li>
-<li>User-observed initial 180-degree presentation issue for 6XU6/6XU8 persisted.</li>
-<li>No candidate fix produced a clear manual improvement without introducing extra complexity/risk.</li>
-</ul>
-</li>
-<li>Current decision:
-<ul>
-<li>Pause this line of investigation and keep runtime behavior unchanged until a clearer reproduction strategy and acceptance criteria are defined.</li>
-</ul>
-</li>
-<li>Recommended next revisit steps:
-<ul>
-<li>Add a deterministic first-load orientation diagnostic (separate from chain realign metrics) that compares viewer A/B camera forward/up vectors and projected principal axes immediately after load.</li>
-<li>Evaluate whether orientation parity should be defined by camera state, structure transform, or a canonical molecular frame.</li>
-<li>Re-run targeted experiments only after those diagnostics are in place.</li>
-</ul>
-</li>
-</ul>
-<h2 id="future-enhancements" class="tsd-anchor-link">Future Enhancements<a href="#future-enhancements" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <h2 id="tracking-and-release-notes" class="tsd-anchor-link">Tracking and Release Notes<a href="#tracking-and-release-notes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ul>
 <li>Released functionality is recorded in <a href="CHANGELOG.html">CHANGELOG.md</a>.</li>
@@ -98,18 +56,17 @@ The improved initial fit remains disabled in production.</p>
 <div class="tsd-accordion-details"><a href="#roadmap"><span>ROADMAP</span></a>
 <ul>
 <li><a href="#principles"><span>Principles</span></a></li>
+<li><a href="#recently-completed"><span>Recently <wbr/>Completed</span></a></li>
+<li>
+<ul>
+<li><a href="#v0320"><span>v0.32.0</span></a></li></ul></li>
 <li><a href="#planned-versions"><span>Planned <wbr/>Versions</span></a></li>
 <li>
 <ul>
-<li><a href="#v0310-new-ui-style"><span>v0.31.0 <wbr/>New <wbr/>UI <wbr/>Style</span></a></li>
-<li><a href="#v0320-improve-alignment-quality"><span>v0.32.0 <wbr/>Improve alignment quality.</span></a></li>
-<li>
-<ul>
-<li><a href="#investigation-note-2026-10-17-initial-load-orientation-mismatch"><span>Investigation note (2026-<wbr/>10-<wbr/>17): initial load orientation mismatch</span></a></li></ul></li></ul></li>
-<li><a href="#future-enhancements"><span>Future <wbr/>Enhancements</span></a></li>
+<li><a href="#v0330-investigate-alignment-correspondence-safeguards"><span>v0.33.0 <wbr/>Investigate alignment correspondence safeguards.</span></a></li></ul></li>
 <li><a href="#tracking-and-release-notes"><span>Tracking and <wbr/>Release <wbr/>Notes</span></a></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.30.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.31.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

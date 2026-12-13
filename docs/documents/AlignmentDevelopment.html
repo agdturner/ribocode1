@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>AlignmentDevelopment | ribocode1 - v0.30.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.30.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>AlignmentDevelopment | ribocode1 - v0.31.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.31.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -137,24 +137,602 @@
 <ul>
 <li><code>e2e/initial-load-transform-stability.e2e.spec.ts</code> validates that a hard cache flush + fresh load yields stable initial aligned transforms across repeated runs.</li>
 </ul>
-<h2 id="developer-only-initial-alignment-experiment" class="tsd-anchor-link">Developer-only initial alignment experiment<a href="#developer-only-initial-alignment-experiment" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Start <code>npm run dev</code> and open <code>http://localhost:5173/?experimentalInitialAlignment=1</code>
-<strong>before loading files</strong>. Load AlignedTo and then Aligned normally. This opt-in fits
-reciprocal RNA sequence-identical C4' anchors; it does not change manual chain/residue
-alignment. Without the query parameter, or in a production build, the default initial
-alignment is unchanged.</p>
+<h2 id="initial-alignment-investigations-and-implementation" class="tsd-anchor-link">Initial alignment investigations and implementation<a href="#initial-alignment-investigations-and-implementation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<h3 id="offline-subunit-shape-investigation" class="tsd-anchor-link">Offline subunit-shape investigation<a href="#offline-subunit-shape-investigation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>The diagnostic in <code>src/utils/subunitOrientationDiagnostic.test.ts</code> compares a
+coarse shape orientation with the existing file-order phosphorus fit and the
+experimental RNA sequence-anchor fit. It does not change loading, rendering or
+session behaviour.</p>
+<h4 id="dataset-inventory" class="tsd-anchor-link">Dataset inventory<a href="#dataset-inventory" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
+<p>The table records local files used by this investigation, not a recommendation
+to commit additional CIFs. Digests identify the tested bytes; PDB updates can
+change them. Required files are already tracked and used in automated tests.
+Optional local files are not tracked; their diagnostic tests explicitly skip
+when absent. Download links are provided for reproducibility, not a guarantee
+that a future revision has the same digest. Respect the source data's terms.</p>
+<table>
+<thead>
+<tr>
+<th>File and source</th>
+<th>Use</th>
+<th>Availability</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://files.rcsb.org/download/6XU6.cif">6XU6.cif</a></td>
+<td>Stable reference and viewer diagnostic</td>
+<td>Required, tracked</td>
+<td><code>36234907bd6f91775f69a7e42d6c5034f5096a1fc283366432b72ac3ac82e2ff</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/6XU8.cif">6xu8.cif</a></td>
+<td>Related comparison and viewer diagnostic</td>
+<td>Required, tracked</td>
+<td><code>6f5dab5a97a45087150fcbc3b1298e846461ff11579a49fff3505fbadb607002</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/4UG0.cif">4ug0.cif</a></td>
+<td>Cross-species comparison</td>
+<td>Required, tracked</td>
+<td><code>78542912ef106c4d4e21f4e1d183dafb2da37c71424f952cbb7d16e05a277dcb</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/7WTT.cif">7WTT.cif</a></td>
+<td>Human pre-40S reference</td>
+<td>Required, tracked</td>
+<td><code>3bd5cdf7874bd488291363379521f9b2ddf68ca13bfc5891fe3b1e1bb644239f</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/7WTZ.cif">7WTZ.cif</a></td>
+<td>Human pre-40S comparison</td>
+<td>Required, tracked</td>
+<td><code>a7d073e6be398e3f87bba3b4469efa7d02e1458eb46f3dcc0e86e88dccd51064</code></td>
+</tr>
+<tr>
+<td><a href="https://alphafold.ebi.ac.uk/entry/Q13895">AF-Q13895-F1-model_v6.cif</a></td>
+<td>Predicted Bystin, protein-only negative example</td>
+<td>Required, tracked</td>
+<td><code>fe426c25a7ed58e5a5772ef1c3cce8b19ebcd3e09046a525d5ab0ae17016a773</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/9HES.cif">9HES.cif</a></td>
+<td>Arabidopsis reference</td>
+<td>Optional, local</td>
+<td><code>17869bd8f4ed79289c020f1287a94427befe2c9d46d5e6baccd3e610013122ba</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/9H3G.cif">9H3G.cif</a></td>
+<td>Related Arabidopsis comparison</td>
+<td>Optional, local</td>
+<td><code>95c34c49f6940ca231bc53af68278f6ee388ef784cdaa1be2e94a38f030a7977</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/9EHO.cif">9EHO.cif</a></td>
+<td>Octopus cross-species comparison</td>
+<td>Optional, local</td>
+<td><code>86ccff505fd2e22f1c1b12302e2dbd4690a706d5ec1469afc2859b8b4f8c8536</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/9SPJ.cif">9SPJ.cif</a></td>
+<td>Candida cross-species comparison</td>
+<td>Optional, local</td>
+<td><code>920eb7120915416b4daf08569fe1d1ec059188278e1879407a9d9b3cdcf99246</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/9YGM.cif">9YGM.cif</a></td>
+<td>Babesia cross-species comparison</td>
+<td>Optional, local</td>
+<td><code>5ce33003e940f94e0fcdc6def742bc6b1975b49d5682aebb9c8bc5c8119d0fcc</code></td>
+</tr>
+<tr>
+<td><a href="https://files.rcsb.org/download/9H6I.cif">9H6I.cif</a></td>
+<td>Previously held-out Arabidopsis evaluation against 9HES</td>
+<td>Tracked; comparison requires optional 9HES</td>
+<td><code>bb5db3ff9d1bf139db220d22863b45f69ca523596a90bf403372b1040fefd61c</code></td>
+</tr>
+</tbody>
+</table>
+<p>These are classifications of test usage in this investigation. 9H6I was
+already tracked and was held out until the directed-landmark evaluation below;
+it is no longer an untouched holdout.</p>
+<h4 id="initial-load-camera-and-projection-diagnostic" class="tsd-anchor-link">Initial-load camera and projection diagnostic<a href="#initial-load-camera-and-projection-diagnostic" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
+<p><code>e2e/initial-alignment-coordinate-diagnostic.e2e.spec.ts</code> observes the
+6XU6/6xu8 pair after initial loading. It compares
+the same loaded structure in both viewers, camera forward and up directions,
+and the major axis of all atomic coordinates orthogonally projected onto
+each camera's viewing plane. Using the same camera for both structures
+isolates a coordinate-dependent difference in this projection; projecting
+the same moving structure with each camera isolates the camera-dependent
+difference. It also checks synthetic perpendicular and circular projections.</p>
+<p>In a historical forced-WebGL comparison, the previous default load had identical coordinates across
+viewers, camera forward/up dot products of 1, an 11.61-degree difference
+between projected structure axes in the same camera, and zero difference
+for the moving structure between cameras. The then opt-in RNA fit gave the same
+camera and viewer parity and a 0.24-degree projected-axis difference.
+The existing CU author-number proxy was 107.96 Å for default and 6.13 Å
+for the RNA fit. Those pairs are not independent validated correspondence.</p>
+<p>A projected PCA axis has <strong>no direction</strong>: a 180-degree flip can have the
+same axis. It also becomes unstable for nearly circular projections and
+does not model perspective or establish molecular correspondence. Thus the
+axis result cannot by itself diagnose a flip or certify a fit. The browser
+test now exercises the RNA-based default; shape remains an offline
+prototype and has not been applied in the viewer.</p>
+<h4 id="directed-landmark-evaluation" class="tsd-anchor-link">Directed landmark evaluation<a href="#directed-landmark-evaluation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
+<p>The offline diagnostic also compares two directed vectors after each fit:
+the centroid of matched LSU rRNA P atoms to the centroid of matched 18S P
+atoms, and the centroid of the first quarter to the last quarter of the
+matched 18S P atoms in observed, sequence-aligned order. It reports angles
+from 0 to 180 degrees and both vector lengths; translation does not affect
+these angles. Each endpoint needs at least four points and a nonzero vector;
+missing or degenerate directions are explicitly unavailable. These are
+numerical prerequisites, not confidence or completeness thresholds.</p>
+<p>The RNA chains are identified explicitly and identical observed bases paired
+by global sequence alignment. File atom order is assumed to follow the RNA
+chain: the end-quarter direction is not a validated structural landmark.
+P atoms are not shape-fit inputs, but describe the same molecules as the C4'
+shape points and RNA-anchor fit, and the large-to-small direction resembles
+the direction used to construct the shape fit. Thus these are not fully
+independent biological evidence. A direction can agree despite a poor local
+fit, and two directions cannot establish a correct alignment.</p>
+<p>The synthetic checks measure 180 degrees for a half-turn, including a turn
+around the subunit axis where that axis itself remains unchanged. They also
+exercise missing and degenerate landmarks. For the real 7WTT/7WTZ partial
+pair, the large-to-small direction is unavailable; the 18S direction is
+measurable (2.28 degrees for the file-order fit). This does not imply the
+partial structures are complete or the overall fit is good.
+For the synthetic swapped-assignment perturbation of 6xu8's shape clouds,
+the resulting fit gives a 177.82-degree large-to-small landmark mismatch.
+That check uses the complete structures' P atoms for evaluation, even though
+the fit input clouds were altered; it does not simulate missing P data.</p>
+<table>
+<thead>
+<tr>
+<th>Pair</th>
+<th style="text-align:right">File-order large-to-small / 18S (degrees)</th>
+<th style="text-align:right">Shape large-to-small / 18S (degrees)</th>
+<th style="text-align:right">RNA large-to-small / 18S (degrees)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6XU6/6xu8</td>
+<td style="text-align:right">164.91 / 97.91</td>
+<td style="text-align:right">0.69 / 2.89</td>
+<td style="text-align:right">0.09 / 0.16</td>
+</tr>
+<tr>
+<td>4ug0/6xu8</td>
+<td style="text-align:right">4.31 / 6.68</td>
+<td style="text-align:right">1.02 / 2.84</td>
+<td style="text-align:right">Declined</td>
+</tr>
+<tr>
+<td>6XU6/9EHO</td>
+<td style="text-align:right">164.43 / 105.78</td>
+<td style="text-align:right">2.19 / 4.81</td>
+<td style="text-align:right">Declined</td>
+</tr>
+<tr>
+<td>6XU6/9SPJ</td>
+<td style="text-align:right">152.89 / 124.41</td>
+<td style="text-align:right">2.54 / 6.58</td>
+<td style="text-align:right">Declined</td>
+</tr>
+<tr>
+<td>6XU6/9YGM</td>
+<td style="text-align:right">162.66 / 141.26</td>
+<td style="text-align:right">4.06 / 3.33</td>
+<td style="text-align:right">Declined</td>
+</tr>
+<tr>
+<td>9HES/9H6I, previously held out</td>
+<td style="text-align:right">3.89 / 7.07</td>
+<td style="text-align:right">0.02 / 0.10</td>
+<td style="text-align:right">Declined</td>
+</tr>
+</tbody>
+</table>
+<p>9H6I was evaluated after implementing the same measurement on the development
+examples, without changing its thresholds or fitting algorithm for this
+result. Its comparison uses 1,529 matched 18S and 3,024 matched LSU P atoms.
+The file-order P RMSDs are 9.43 / 8.48 Å, and shape RMSDs are 0.31 / 0.28 Å;
+the RNA experiment declined an ambiguous or non-reciprocal chain match.
+The shape screen calls it a candidate for review, not an accepted fit.
+These closely related Arabidopsis structures are not an independent sample
+of molecular diversity; 9HES was already used during development. This
+observation does not validate the screen or establish a production threshold.</p>
+<p>The offline shape diagnostic infers subunit membership from entity descriptions (without
+UniProt lookups or overrides), extracts C4' and carbon-alpha coordinates, and
+uses the large-to-small centroid direction plus the large-cloud principal axis
+to generate 24 rotations around that direction. It chooses the rotation with
+the smallest symmetric nearest-neighbour shape score, giving each subunit equal
+weight. Each side is sampled to at most 400 points per subunit. A minimum of 50
+points in each subunit is an <strong>experimental numerical precondition</strong>, not a
+validated completeness or safety criterion.</p>
+<p>For <code>6XU6.cif</code> as reference and <code>6xu8.cif</code> as moving, the following are RMS
+distances in Angstrom using uniquely shared author chain, residue, component,
+atom and alternate-location identifiers. Phosphorus atoms are excluded from
+the shape calculation; C-alpha atoms contribute to it, so protein evaluation
+is not fully independent. These fixture-specific identifiers are not a general
+biological matching strategy.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th style="text-align:right">Shared P RMSD</th>
+<th style="text-align:right">Shared C-alpha RMSD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File-order P fit</td>
+<td style="text-align:right">156.61</td>
+<td style="text-align:right">177.53</td>
+</tr>
+<tr>
+<td>Subunit shape</td>
+<td style="text-align:right">4.29</td>
+<td style="text-align:right">4.12</td>
+</tr>
+<tr>
+<td>RNA sequence-anchor experiment</td>
+<td style="text-align:right">2.52</td>
+<td style="text-align:right">2.14</td>
+</tr>
+</tbody>
+</table>
+<p>These results are promising for this pair, not evidence of general reliability.
+The following perturbations alter the moving <strong>shape clouds only</strong>; evaluation
+still uses the full pair of structures:</p>
+<table>
+<thead>
+<tr>
+<th>6xu8 shape-cloud perturbation</th>
+<th style="text-align:right">Shape score</th>
+<th style="text-align:right">Shared P RMSD</th>
+<th style="text-align:right">Shared C-alpha RMSD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>None</td>
+<td style="text-align:right">10.67</td>
+<td style="text-align:right">4.29</td>
+<td style="text-align:right">4.12</td>
+</tr>
+<tr>
+<td>First 25% of large cloud retained</td>
+<td style="text-align:right">14.94</td>
+<td style="text-align:right">14.73</td>
+<td style="text-align:right">14.71</td>
+</tr>
+<tr>
+<td>Remove 28S chain A5 from large cloud</td>
+<td style="text-align:right">11.21</td>
+<td style="text-align:right">7.17</td>
+<td style="text-align:right">7.26</td>
+</tr>
+<tr>
+<td>Remove 18S chain B2 from small cloud</td>
+<td style="text-align:right">11.02</td>
+<td style="text-align:right">6.50</td>
+<td style="text-align:right">6.69</td>
+</tr>
+<tr>
+<td>Swap large and small assignments</td>
+<td style="text-align:right">19.44</td>
+<td style="text-align:right">160.92</td>
+<td style="text-align:right">175.62</td>
+</tr>
+</tbody>
+</table>
+<p>Both point-count checks pass even for the swapped assignments, demonstrating
+that these numerical preconditions are not a safe acceptance criterion. A
+synthetic rotationally symmetric pair also produces indistinguishable scores
+for different orientations while the prototype still returns a fit.
+Reversing atom order did not change the fitted transform in this example;
+a 37-degree input rotation and a separate axis permutation with translation
+preserved its measured fit. Neither establishes general robustness.</p>
+<h4 id="human-pre-40s-and-protein-only-examples" class="tsd-anchor-link">Human pre-40S and protein-only examples<a href="#human-pre-40s-and-protein-only-examples" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
+<p>The tracked <code>7WTT.cif</code> and <code>7WTZ.cif</code> describe different human pre-40S states,
+not complete ribosomes. Description-only inference finds no large-subunit
+cloud, and respectively 5,104 and 5,538 small-subunit shape points (26 and
+28 Small chains out of 34 in each). The shape prototype declines this pair
+and also declines either order of 7WTT paired with 6XU6.</p>
+<p>The RNA-anchor experiment accepts 7WTT/7WTZ with 1,567 C4' pairs. Its fit
+measured 10.84 Å over 1,566 shared P atoms and 9.91 Å over 5,295 shared
+C-alpha atoms, compared with 11.06 Å and 10.56 Å for the file-order P fit.
+Shared author identifiers are fixture-specific proxies for correspondence.
+The evaluation atoms differ from the RNA fit's C4' anchors, but the file-order
+baseline uses P atoms. The RMSDs indicate a substantial residual difference;
+an accepted RNA fit does not imply a close fit of these different states.</p>
+<p>The tracked <code>AF-Q13895-F1-model_v6.cif</code> contains an AlphaFold predicted
+single-chain human Bystin model, a ribosome-associated protein rather than
+a complete ribosome. It has no inferred large or small shape cloud. The
+prototype declines its comparison with 7WTT and with 6XU6 in both directions;
+the RNA experiment declines 7WTT/Bystin for lack of RNA anchors. This is one
+protein-only example, not a general test of non-ribosomal inputs.</p>
+<p>For <code>4ug0.cif</code> as reference and <code>6xu8.cif</code> as moving, the following are
+independently evaluated P atoms from manually identified 18S (<code>S2</code>/<code>B2</code>) and
+28S (<code>L5</code>/<code>A5</code>) chains, paired by identical bases after global sequence
+alignment. The shape calculation does not use P atoms. The sequence alignment
+is a proxy, not a validated structural correspondence, especially across
+insertions, deletions and conformational changes. There are 1,415 paired 18S
+atoms (83.5% identity among aligned positions) and 2,449 paired 28S atoms
+(72.4%); these identities are not full-chain coverage.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th style="text-align:right">18S P RMSD</th>
+<th style="text-align:right">28S P RMSD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File-order P fit</td>
+<td style="text-align:right">12.69</td>
+<td style="text-align:right">16.34</td>
+</tr>
+<tr>
+<td>Subunit shape</td>
+<td style="text-align:right">8.42</td>
+<td style="text-align:right">13.78</td>
+</tr>
+<tr>
+<td>RNA sequence-anchor experiment</td>
+<td style="text-align:right">Declined</td>
+<td style="text-align:right">Declined</td>
+</tr>
+</tbody>
+</table>
+<p>The RNA experiment declines this pair because one RNA chain fails its
+identity/coverage requirements. This single cross-species example does not
+establish that a shape fallback is safe.</p>
+<p>The diagnostic also reports the best score and best alternative at least
+60 degrees away around the subunit axis. These are exploratory measures:
+the nearest runner-up may simply be an adjacent 15-degree grid position,
+and even a widely separated score gap is not calibrated confidence. Small
+scores or sufficient point counts alone must not be treated as confidence;
+PCA ambiguity, partial structures, sampling, subunit classification errors
+and conformational differences need further study. The shape score uses the
+same points as candidate selection, not independent evidence.</p>
+<h4 id="illustrative-abstention-screen" class="tsd-anchor-link">Illustrative abstention screen<a href="#illustrative-abstention-screen" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
+<p>The offline test also exercises a <strong>hypothetical screen</strong>, not application
+logic. It divides the square-root shape score and the gap to the best
+60-degree-separated alternative by the mean RMS radius of the four subunit
+clouds. It also compares the smaller to the larger point count for each
+subunit. For illustration only, this screen abstains if the normalized gap
+is below 0.02, either count ratio is below 0.5, or the normalized score is
+above 0.22. It also abstains when a frame or measurement is unavailable.
+These numbers were chosen after inspecting these examples; they are not
+validated thresholds or evidence of predictive accuracy.</p>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th style="text-align:right">Normalized score</th>
+<th style="text-align:right">Distinct gap</th>
+<th style="text-align:right">Lowest count ratio</th>
+<th>Screen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6XU6/6xu8</td>
+<td style="text-align:right">0.133</td>
+<td style="text-align:right">0.078</td>
+<td style="text-align:right">0.989</td>
+<td>Candidate for review</td>
+</tr>
+<tr>
+<td>4ug0/6xu8</td>
+<td style="text-align:right">0.150</td>
+<td style="text-align:right">0.060</td>
+<td style="text-align:right">0.917</td>
+<td>Candidate for review</td>
+</tr>
+<tr>
+<td>6xu8, first quarter of large cloud</td>
+<td style="text-align:right">0.188</td>
+<td style="text-align:right">0.068</td>
+<td style="text-align:right">0.253</td>
+<td>Abstain: counts</td>
+</tr>
+<tr>
+<td>6xu8, large/small swapped</td>
+<td style="text-align:right">0.242</td>
+<td style="text-align:right">0.001</td>
+<td style="text-align:right">0.642</td>
+<td>Abstain: gap and score</td>
+</tr>
+<tr>
+<td>Symmetric synthetic clouds</td>
+<td style="text-align:right">~0</td>
+<td style="text-align:right">~0</td>
+<td style="text-align:right">1.000</td>
+<td>Abstain: gap</td>
+</tr>
+</tbody>
+</table>
+<p>This screen <strong>misses incompleteness</strong>: removing either the 28S or 18S cloud
+still returns a candidate for review. It also returns a candidate when both
+inputs are equally truncated to the first quarter of each cloud: relative
+counts cannot identify what both datasets lack. That example is a rotated
+copy and aligns well to itself; it demonstrates inability to identify
+incompleteness, not an observed misalignment. Subunit classification quality,
+sampling order, conformational changes and different molecular sizes can also
+produce false positives or false negatives. An orientation candidate is not
+an accepted or accurate fit, and these checks cannot establish whether a
+dataset is a complete ribosome.</p>
+<h4 id="arabidopsis-comparison-using-locally-supplied-fixtures" class="tsd-anchor-link">Arabidopsis comparison using locally supplied fixtures<a href="#arabidopsis-comparison-using-locally-supplied-fixtures" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
+<p>The optional diagnostic compares <code>9HES.cif</code> (reference, OVAC mutant with
+thermospermine) with <code>9H3G.cif</code> (moving, 80S with tRNAs and mRNA), both
+annotated as <em>Arabidopsis thaliana</em>. The existing <code>9H6I.cif</code> was not used in
+this comparison; its separate subsequent evaluation is described above. These related
+structures are not independent samples of ribosome diversity.</p>
+<p>An earlier description-only classifier assigned 7 large, 1 small and 72 Other
+chains in each structure because it missed descriptions such as <code>Large ribosomal subunit protein uL22z</code>. After extending recognition and considering
+common-name conflicts, it assigns 44 large, 31 small and 5 Other in each.
+One eS32 description has a common-name annotation mentioning L41, and is
+conservatively left in Other; the metadata conflict is not proof of its
+biological identity. The application may classify additional chains using
+species-specific UniProt evidence; this diagnostic does not use it. Shape
+measurements still use inferred subsets, not verified complete ribosomes.</p>
+<p>With 5,128 shared P and 10,582 shared C-alpha author-identity pairs, respectively:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th style="text-align:right">Shared P RMSD (Å)</th>
+<th style="text-align:right">Shared C-alpha RMSD (Å)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File-order P fit, reproduced offline</td>
+<td style="text-align:right">0.731</td>
+<td style="text-align:right">0.867</td>
+</tr>
+<tr>
+<td>Subunit shape</td>
+<td style="text-align:right">0.746</td>
+<td style="text-align:right">0.873</td>
+</tr>
+<tr>
+<td>RNA sequence-anchor experiment</td>
+<td style="text-align:right">Declined</td>
+<td style="text-align:right">Declined</td>
+</tr>
+</tbody>
+</table>
+<p>The RNA experiment declined because chain <code>C</code> had an ambiguous or non-reciprocal
+match. The shape score screen labelled this pair a candidate for review; that
+does not establish coverage. Author-identity pairing is fixture-specific and
+not proof of biological correspondence, and protein evaluation overlaps the
+shape input. Neither comparison establishes broader accuracy.</p>
+<p>These are optional, locally supplied files; the test is reported as skipped if
+either is absent. To reproduce it, place the PDB downloads
+<a href="https://files.rcsb.org/download/9HES.cif">9HES</a> and
+<a href="https://files.rcsb.org/download/9H3G.cif">9H3G</a> in <code>data/input/</code> and run the
+diagnostic command below. Results above used files with SHA-256 digests
+<code>17869bd8f4ed79289c020f1287a94427befe2c9d46d5e6baccd3e610013122ba</code>
+and <code>95c34c49f6940ca231bc53af68278f6ee388ef784cdaa1be2e94a38f030a7977</code>,
+respectively; updated PDB revisions can differ.</p>
+<h4 id="octopus-candida-and-babesia-cross-species-comparisons" class="tsd-anchor-link">Octopus, Candida and Babesia cross-species comparisons<a href="#octopus-candida-and-babesia-cross-species-comparisons" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
+<p>The optional tests compare <code>6XU6.cif</code> as reference with locally supplied
+<code>9EHO.cif</code> (octopus hybrid 80S), <code>9SPJ.cif</code> (<em>Candida auris</em> 80S) and
+<code>9YGM.cif</code> (<em>Babesia divergens</em> ribosome). Without UniProt, the revised
+classifier assigns 39 large and 28 small of 80 octopus chains, 41 large and
+30 small of 76 Candida chains, and 44 large and 33 small of 80 Babesia chains.
+In <code>9SPJ</code>, an entity
+described as eS32 has a common-name entry mentioning L41; it remains Other
+because of this conflicting metadata.</p>
+<p>The table gives independent phosphorus landmarks paired by global rRNA
+sequence alignment (identical bases only), not verified structural
+correspondences. Reference chains are <code>B2</code> (18S) and <code>A5</code> (28S); moving
+chains are selected by their explicit 18S and 25S/28S descriptions.</p>
+<table>
+<thead>
+<tr>
+<th>Pair</th>
+<th style="text-align:right">Paired 18S / LSU P</th>
+<th style="text-align:right">File-order P RMSD 18S / LSU (Å)</th>
+<th style="text-align:right">Shape RMSD 18S / LSU (Å)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6XU6/9EHO</td>
+<td style="text-align:right">1,246 / 2,139</td>
+<td style="text-align:right">171.03 / 125.45</td>
+<td style="text-align:right">10.31 / 19.45</td>
+</tr>
+<tr>
+<td>6XU6/9SPJ</td>
+<td style="text-align:right">1,374 / 2,255</td>
+<td style="text-align:right">174.42 / 124.22</td>
+<td style="text-align:right">11.62 / 17.58</td>
+</tr>
+<tr>
+<td>6XU6/9YGM</td>
+<td style="text-align:right">1,245 / 2,133</td>
+<td style="text-align:right">173.92 / 123.35</td>
+<td style="text-align:right">13.37 / 18.39</td>
+</tr>
+</tbody>
+</table>
+<p>All three shapes pass the hypothetical screen; the RNA experiment declines
+each because an RNA match is ambiguous or non-reciprocal. These exploratory
+measurements do not justify promotion of the screen or automatic alignment.
+The optional data may be downloaded as
+<a href="https://files.rcsb.org/download/9EHO.cif">9EHO</a> and
+<a href="https://files.rcsb.org/download/9SPJ.cif">9SPJ</a> and
+<a href="https://files.rcsb.org/download/9YGM.cif">9YGM</a>. Their tested SHA-256 digests
+are <code>86ccff505fd2e22f1c1b12302e2dbd4690a706d5ec1469afc2859b8b4f8c8536</code> and
+<code>920eb7120915416b4daf08569fe1d1ec059188278e1879407a9d9b3cdcf99246</code>, and
+<code>5ce33003e940f94e0fcdc6def742bc6b1975b49d5682aebb9c8bc5c8119d0fcc</code>,
+respectively. Each optional comparison is skipped if its local file is absent.</p>
+<p>Reproduce the measurements with:</p>
+<pre><code class="sh"><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">vitest</span><span class="hl-1"> </span><span class="hl-2">run</span><span class="hl-1"> </span><span class="hl-2">src/utils/subunitOrientationDiagnostic.test.ts</span><span class="hl-1"> </span><span class="hl-5">--reporter=verbose</span>
+</code><button type="button">Copy</button></pre>
+
+<p>Before any user-facing or automatic use, test more partial, non-ribosomal,
+cross-species and arbitrarily rotated fixtures; evaluate against independent
+correspondences and visual/camera diagnostics; develop and validate
+abstention criteria against both positive and adversarial examples; and
+validate sessions and downstream realignment. No score threshold is validated
+here. Do not silently replace a failed fit with a success-shaped result.</p>
+<h3 id="rna-sequence-anchor-initial-alignment" class="tsd-anchor-link">RNA sequence-anchor initial alignment<a href="#rna-sequence-anchor-initial-alignment" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Loading Aligned now tries reciprocal RNA sequence-identical C4' anchors by
+default, in development and production. This is a coarse initial fit and does
+not change manual chain/residue alignment. The earlier query parameter is no
+longer required.</p>
 <p>Every observed RNA polymer chain must have a unique reciprocal match, at least 20
 known identical residues, at least 90% identity among aligned positions and at least
 80% identical coverage on both sides. Ambiguous, insufficient, unsupported or
-over-budget matching warns and leaves both datasets centered but <strong>unfitted</strong>, rather
-than using the default fit. The comparison is limited to 50 million sequence matrix
+over-budget matching displays a warning and uses the previous initial alignment
+method. The status message identifies which method was used. The comparison is limited to 50 million sequence matrix
 cells and uses observed residues, not complete deposited sequences.</p>
-<p>Console diagnostics use <code>[Experimental Initial Alignment]</code>; development test API
+<p>Console diagnostics use <code>[Initial Alignment]</code>; development test API
 <code>getExperimentalInitialAlignment()</code> reports the outcome. Parsing/fitting errors
-remain load errors, not unfitted successes. Session restoration bypasses this
-experiment; do not use Save/Load round trips to validate an experimental baseline.
-This option is not yet release-ready: experimental session-baseline round trips
-and broader qualification remain outstanding. The full Mol* library build,
+remain load errors, not unfitted successes. Save and Save All store the rigid RNA
+initial transform separately from subsequent manual structure transforms; old
+sessions without that field use their legacy baseline. When reloading a session
+with a different baseline for an already loaded dataset, reload the page first.</p>
+<h4 id="why-9hes9h3g-declines" class="tsd-anchor-link">Why 9HES/9H3G declines<a href="#why-9hes9h3g-declines" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4>
+<p>The optional diagnostic in <code>src/utils/initialAlignmentDiagnostic.test.ts</code>
+reproduces the sequence candidate ranking for 9HES as reference and 9H3G as
+moving. The chain IDs in the warning are <strong>label</strong> IDs, not necessarily
+author IDs. Reference label <code>C</code> and <code>YB</code> are two copies of <code>Transfer RNA Phe GAA</code>. Each has 76 observed C4' anchors and matches both moving copies
+(<code>C</code> and <code>YB</code>) with the same score, 76 identical pairs and full observed
+coverage. Both forward and reverse rankings are tied, so sequence alone
+cannot choose a unique reciprocal match. Author IDs also differ for one
+copy; matching labels or author IDs by themselves would not establish
+correspondence.</p>
+<p>There is a second obstacle: messenger RNA label <code>XB</code> is a unique sequence
+match but has only 12 observed C4' anchors, below the 20-pair minimum.
+Resolving the tRNA tie alone would therefore not make the current
+all-observed-RNA policy accept this pair.</p>
+<p>For investigation only, a separate fit using the four unique reciprocal
+matches that meet the existing per-chain thresholds (5.8S, 25S, 5S and 18S
+rRNAs) uses 4,828 C4' pairs. Evaluated with shared author-identity anchors,
+it yields 0.730 Å over 5,128 P atoms and 0.868 Å over 10,582 protein C-alpha
+atoms. These are similar to the file-order fit for this already similarly
+oriented pair; shared identifiers and overlapping molecular information do
+not prove independent structural correspondence. Under that illustrative
+fit, same-label tRNA candidates have about 0.49–0.51 Å C4' RMSD and crossed
+candidates about 45 Å, showing spatial context can distinguish these copies
+here. This is not a generally validated tie-breaking rule: tRNAs may move,
+be absent, or be wrongly matched, and geometry depends on the preliminary fit.</p>
+<p>The RNA fit still declines and the previous initial method is used. No chains
+are silently omitted and no automatic fallback has been introduced. Before
+considering an opt-in partial-rRNA policy, explicitly define which evidence is
+required, report omitted chains and coverage, and test missing or mobile
+RNAs and unrelated or incomplete structures.</p>
+<p>Further broad validation of initial alignment remains useful. The full Mol* library build,
 Ribocode type-check, production build and bounded-concurrency test runs have
 passed for the current pin; this does not establish that the default PR command
 passes in every environment. See the
@@ -197,9 +775,25 @@ submodule checkout or source change:</p>
 <ul>
 <li><a href="#two-layer-alignment-model-important"><span>Two-<wbr/>Layer <wbr/>Alignment <wbr/>Model (<wbr/>Important)</span></a></li>
 <li><a href="#cache-and-state-hygiene"><span>Cache and <wbr/>State <wbr/>Hygiene</span></a></li></ul></li>
-<li><a href="#developer-only-initial-alignment-experiment"><span>Developer-<wbr/>only initial alignment experiment</span></a></li></ul></div></details></div>
+<li><a href="#initial-alignment-investigations-and-implementation"><span>Initial alignment investigations and implementation</span></a></li>
+<li>
+<ul>
+<li><a href="#offline-subunit-shape-investigation"><span>Offline subunit-<wbr/>shape investigation</span></a></li>
+<li>
+<ul>
+<li><a href="#dataset-inventory"><span>Dataset inventory</span></a></li>
+<li><a href="#initial-load-camera-and-projection-diagnostic"><span>Initial-<wbr/>load camera and projection diagnostic</span></a></li>
+<li><a href="#directed-landmark-evaluation"><span>Directed landmark evaluation</span></a></li>
+<li><a href="#human-pre-40s-and-protein-only-examples"><span>Human pre-<wbr/>40<wbr/>S and protein-<wbr/>only examples</span></a></li>
+<li><a href="#illustrative-abstention-screen"><span>Illustrative abstention screen</span></a></li>
+<li><a href="#arabidopsis-comparison-using-locally-supplied-fixtures"><span>Arabidopsis comparison using locally supplied fixtures</span></a></li>
+<li><a href="#octopus-candida-and-babesia-cross-species-comparisons"><span>Octopus, <wbr/>Candida and <wbr/>Babesia cross-<wbr/>species comparisons</span></a></li></ul></li>
+<li><a href="#rna-sequence-anchor-initial-alignment"><span>RNA sequence-<wbr/>anchor initial alignment</span></a></li>
+<li>
+<ul>
+<li><a href="#why-9hes9h3g-declines"><span>Why 9<wbr/>HES/9<wbr/>H3<wbr/>G declines</span></a></li></ul></li></ul></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.30.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.31.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

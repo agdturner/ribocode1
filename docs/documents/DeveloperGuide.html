@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DeveloperGuide | ribocode1 - v0.30.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.30.0</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>DeveloperGuide | ribocode1 - v0.31.0</title><meta name="description" content="Documentation for ribocode1"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">ribocode1 - v0.31.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -28,6 +28,7 @@
 <li><a href="#re-alignment-implementation-notes">Re-alignment Implementation Notes</a></li>
 <li><a href="#molstar">Molstar</a></li>
 <li><a href="#uniprot-lookups-and-chain-labels">UniProt Lookups and Chain Labels</a></li>
+<li><a href="#subunit-inference-and-overrides">Subunit inference and overrides</a></li>
 <li><a href="#highlighting-and-selection-colouring">Highlighting and Selection Colouring</a></li>
 <li><a href="#inspection-and-mol-focus">Inspection and Mol* Focus</a></li>
 <li><a href="#documentation">Documentation</a>
@@ -430,6 +431,9 @@ errors. For regressions, see
 <a href="../media/uniprot.test.ts"><code>uniprot.test.ts</code></a>,
 <a href="../media/rpNameTable.test.ts"><code>rpNameTable.test.ts</code></a>, and
 <a href="../media/uniprot-reference-filter.e2e.spec.ts"><code>uniprot-reference-filter.e2e.spec.ts</code></a>.</p>
+<h2 id="subunit-inference-and-overrides" class="tsd-anchor-link">Subunit inference and overrides<a href="#subunit-inference-and-overrides" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p><code>src/utils/subunit.ts</code> classifies author chain IDs using mmCIF entity descriptions and, where a species-specific mapping is available, UniProt ribosomal protein families. Explicit <code>Large/Small ribosomal subunit protein</code> descriptions with recognizable protein-family names are checked against the named family. Common names in <code>entity_name_com</code> can expose conflicts or the L41 exception, but are not enough to assign a chain on their own. Conflicting or insufficient evidence is placed in the existing <code>Other</code> bucket; chain-ID prefixes are not used. L41 / eL41 is deliberately left unresolved due to its documented subunit-location exception. <code>useUpdateChainInfo</code> derives the shared mapping and evidence for each dataset, and <code>SubunitReview</code> exposes per-chain overrides. Those overrides must be applied to the mapping used by all selection and alignment controls, not just displayed in the review panel.</p>
+<p>Both session save paths store overrides as chain-ID/assignment pairs under <code>uiState.subunitOverrides</code>, separately for AlignedTo and Aligned. Missing fields in older sessions reset to automatic inference. Manual file loading clears the appropriate overrides on success; the review controls are disabled during loading so edits cannot race with that reset.</p>
 <h2 id="highlighting-and-selection-colouring" class="tsd-anchor-link">Highlighting and Selection Colouring<a href="#highlighting-and-selection-colouring" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>Ribocode currently supports two distinct visual mechanisms for selected features:</p>
 <ul>
@@ -828,6 +832,7 @@ or viewer changes, also run the relevant forced-WebGL checks in the
 </code><button type="button">Copy</button></pre>
 
 </li>
+<li>Alignment investigation tests normally keep their detailed diagnostic measurements quiet. Set <code>RIBOCODE_TEST_DIAGNOSTICS=1</code> to print them when needed.</li>
 </ul>
 <h3 id="alignment-regression-testing" class="tsd-anchor-link">Alignment Regression Testing<a href="#alignment-regression-testing" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>See the <a href="AlignmentTesting.html">alignment testing reference</a> for molecular-fit checks and separate post-alignment camera/clipping checks. For implementation and the developer-only experiment, see the <a href="AlignmentDevelopment.html">alignment development reference</a>.</p>
@@ -1087,6 +1092,7 @@ personal email addresses to source-file metadata.</p>
 <ul>
 <li><a href="#mapping-chains-to-accessions"><span>Mapping chains to accessions</span></a></li>
 <li><a href="#discovery-requests-and-caching"><span>Discovery, requests and caching</span></a></li></ul></li>
+<li><a href="#subunit-inference-and-overrides"><span>Subunit inference and overrides</span></a></li>
 <li><a href="#highlighting-and-selection-colouring"><span>Highlighting and <wbr/>Selection <wbr/>Colouring</span></a></li>
 <li>
 <ul>
@@ -1153,7 +1159,7 @@ personal email addresses to source-file metadata.</p>
 <ul>
 <li><a href="#working-from-a-fork"><span>Working from a fork</span></a></li></ul></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.30.0</a>
+<nav class="tsd-navigation"><a href="../modules.html">ribocode1 - v0.31.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>
