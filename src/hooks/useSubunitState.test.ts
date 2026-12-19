@@ -11,13 +11,11 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { useSubunitState } from './useSubunitState';
-import { RibosomeSubunitType } from '../utils/subunit';
-
 describe('useSubunitState', () => {
   it('should initialize with default values', () => {
     const { result } = renderHook(() => useSubunitState());
     expect(result.current.subunitToChainIds.size).toBe(4);
-    expect(result.current.selectedSubunit).toBe('All');
+    expect(result.current.selectedSubunit).toBe('');
   });
 
   it('should update subunitToChainIds and selectedSubunit', () => {

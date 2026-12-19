@@ -5,6 +5,8 @@ Welcome to the Ribocode Developer Guide!
 ## Table of Contents
 
 - [Setup](#setup)
+  - [Node and npm with nvm](#node-and-npm-with-nvm)
+  - [Troubleshooting `npm: command not found` after restart](#troubleshooting-npm-command-not-found-after-restart)
 - [Source Code Overview](#source-code-overview)
 - [Theme System Architecture](#theme-system-architecture-important)
 - [UI Element ID and Test ID Conventions](#ui-element-id-and-test-id-conventions)
@@ -51,6 +53,46 @@ Welcome to the Ribocode Developer Guide!
 ## Setup
 
 Follow the [Developer Quick Start Guide](./DeveloperQuickStart.md)
+
+### Node and npm with nvm
+
+If you use `nvm`, set a default Node.js version so new shells consistently have `node` and `npm` available:
+
+```sh
+nvm alias default lts/*
+```
+
+In `~/.bashrc`, load `nvm` and auto-select the default version:
+
+```sh
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+[ -s "$NVM_DIR/bash_completion" ] && . "$NVM_DIR/bash_completion"
+nvm use --silent default >/dev/null 2>&1
+```
+
+Open a new shell (or run `source ~/.bashrc`) and verify:
+
+```sh
+node -v
+npm -v
+```
+
+### Troubleshooting `npm: command not found` after restart
+
+If `npm` was working before restart but is now missing, `nvm` is usually installed but no Node.js version is active in the current shell:
+
+```sh
+type -a node npm || true
+nvm ls
+nvm use default
+```
+
+If your repository later adds an `.nvmrc`, prefer:
+
+```sh
+nvm use
+```
 
 ### Mol* Submodule Workflow
 

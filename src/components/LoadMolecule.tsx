@@ -33,6 +33,22 @@ export interface AdditionalResidueControls {
     visible: boolean;
 }
 
+export interface PlaceControl {
+    id: string;
+    label: string;
+    description: string;
+    chainIds: string[];
+    unavailableReason?: string;
+    onZoom: () => void;
+    zoomDisabled: boolean;
+    onHighlight: () => void;
+    highlightOn: boolean;
+    highlightDisabled: boolean;
+    onInspect: () => void;
+    inspectOn: boolean;
+    inspectDisabled: boolean;
+}
+
 const RESIDUE_DEFAULT_PALETTE = [
     '#4E79A7', '#F28E2B', '#E15759', '#76B7B2', '#59A14F',
     '#EDC948', '#B07AA1', '#FF9DA7', '#9C755F', '#BAB0AC',
@@ -50,7 +66,7 @@ function getResidueTypeDefaultColor(type: string): string {
     const index = Math.abs(hash) % RESIDUE_DEFAULT_PALETTE.length;
     return RESIDUE_DEFAULT_PALETTE[index];
 }
-import { RibosomeSubunitType } from '../utils/subunit';
+import { RibosomeSubunitSelection, RibosomeSubunitType } from '../utils/subunit';
 import PercentInput from './PercentInput';
 
 function getLoadButtonTitle(fileInputLabel: string, disabled: boolean): string {
@@ -152,7 +168,9 @@ const getHighlightDisplayTooltip = (selectionDisplayMode: 'halo' | 'overlay' | '
     `Choose how highlights are displayed, currently set to ${selectionDisplayMode}.`;
 
 const getDimUnselectedTooltip = (dimUnselected: boolean, colorMode: 'chain' | 'residue-type'): string => {
-    const scopeLabel = colorMode === 'residue-type' ? 'selected residues' : 'selected chains';
+    const scopeLabel = colorMode === 'residue-type'
+        ? 'selected subunits/chains/residues'
+        : 'selected subunits/chains';
     return dimUnselected
         ? `Dim unselected is currently On. Greys and adjusts the opacity of unselected atoms/residues while keeping ${scopeLabel} emphasized. Click to turn it Off.`
         : `Dim unselected is currently Off. Turn it On to grey and adjust the opacity of unselected atoms/residues while keeping ${scopeLabel} emphasized.`;
@@ -163,10 +181,10 @@ const getDimOpacityTooltip = (dimUnselected: boolean): string =>
         ? 'Opacity of unselected atoms/residues: 100% is opaque and 0% is fully transparent. Type a percentage or use the arrows to step by 5%.'
         : 'Disabled until Dim unselected is turned On.';
 
-const getSubunitSelectTooltip = (disabled: boolean, selectedSubunit: RibosomeSubunitType): string =>
+const getSubunitSelectTooltip = (disabled: boolean, selectedSubunit: RibosomeSubunitSelection): string =>
     disabled
         ? 'Disabled until subunit selection is available for the loaded dataset.'
-        : selectedSubunit === 'All'
+        : !selectedSubunit
         ? 'Choose a subunit selection.'
         : `Choose the active subunit selection, currently set to ${selectedSubunit}.`;
 
@@ -395,8 +413,8 @@ interface LoadDataRowProps {
     // Subunit selection
     subunitToChainIds: Map<string, Set<string>>;
     subunitReview?: React.ReactNode;
-    selectedSubunit: RibosomeSubunitType;
-    onSelectSubunit: (subunit: RibosomeSubunitType) => void;
+    selectedSubunit: RibosomeSubunitSelection;
+    onSelectSubunit: (subunit: RibosomeSubunitSelection) => void;
     subunitSelectDisabled: boolean;
     subunitZoomLabel: string;
     onSubunitHighlight: () => void;
@@ -421,6 +439,7 @@ interface LoadDataRowProps {
     onAdditionalSelectedChainIdsChange?: (ids: string[]) => void;
     onMoveChainSelection?: (index: number, direction: -1 | 1) => void;
     additionalResidueControls?: AdditionalResidueControls[];
+    placeControls?: PlaceControl[];
     chainSelectDisabled: boolean;
     chainZoomLabel: string;
     chainZoomLabel2?: string;
@@ -549,8 +568,8 @@ interface LoadDataRowProps {
     export interface SelectZoomControlsProps {
         subunitToChainIds: Map<string, Set<string>>;
         subunitReview?: React.ReactNode;
-        selectedSubunit: RibosomeSubunitType;
-        onSelectSubunit: (subunit: RibosomeSubunitType) => void;
+        selectedSubunit: RibosomeSubunitSelection;
+        onSelectSubunit: (subunit: RibosomeSubunitSelection) => void;
         subunitSelectDisabled: boolean;
         subunitZoomLabel: string;
         onSubunitHighlight: () => void;
@@ -575,6 +594,7 @@ interface LoadDataRowProps {
         onAdditionalSelectedChainIdsChange?: (ids: string[]) => void;
         onMoveChainSelection?: (index: number, direction: -1 | 1) => void;
         additionalResidueControls?: AdditionalResidueControls[];
+        placeControls?: PlaceControl[];
         onClearChainId2?: () => void;
         onClearChainId3?: () => void;
         chainSelectDisabled: boolean;
@@ -722,6 +742,7 @@ interface LoadDataRowProps {
         onAdditionalSelectedChainIdsChange,
         onMoveChainSelection,
         additionalResidueControls = [],
+        placeControls = [],
         chainSelectDisabled,
         chainZoomLabel,
         chainZoomLabel2 = '',
@@ -823,6 +844,7 @@ interface LoadDataRowProps {
         const [showVisibilityControls, setShowVisibilityControls] = React.useState(false);
         const [showSubunitControls, setShowSubunitControls] = React.useState(false);
         const [showChainControls, setShowChainControls] = React.useState(false);
+        const [showPlaceControls, setShowPlaceControls] = React.useState(false);
         const [showSelectChainControls, setShowSelectChainControls] = React.useState(false);
         const [showSelectChain2Controls, setShowSelectChain2Controls] = React.useState(false);
         const [showSelectChain3Controls, setShowSelectChain3Controls] = React.useState(false);
@@ -1368,9 +1390,9 @@ interface LoadDataRowProps {
                         <div className="load-data-control-row" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginLeft: 12 }}>
                             <button
                                 onClick={onSubunitZoom}
-                                disabled={selectedSubunit === 'All' || subunitZoomDisabled}
-                                aria-label={selectedSubunit === 'All' ? 'Zoom (no subunit selected)' : `Zoom (${subunitZoomLabel})`}
-                                title={getSubunitZoomTooltip(selectedSubunit === 'All' || subunitZoomDisabled, subunitZoomLabel)}
+                                disabled={!selectedSubunit || subunitZoomDisabled}
+                                aria-label={!selectedSubunit ? 'Zoom (no subunit selected)' : `Zoom (${subunitZoomLabel})`}
+                                title={getSubunitZoomTooltip(!selectedSubunit || subunitZoomDisabled, subunitZoomLabel)}
                                 className="msp-btn msp-form-control"
                                 id={`${idPrefix}-zoom-subunit-btn`}
                             >
@@ -1378,9 +1400,9 @@ interface LoadDataRowProps {
                             </button>
                             <button
                                 onClick={onSubunitHighlight}
-                                disabled={selectedSubunit === 'All' || subunitHighlightDisabled}
+                                disabled={!selectedSubunit || subunitHighlightDisabled}
                                 aria-pressed={subunitHighlightOn}
-                                title={getSubunitHighlightTooltip(selectedSubunit === 'All' || subunitHighlightDisabled, subunitHighlightOn)}
+                                title={getSubunitHighlightTooltip(!selectedSubunit || subunitHighlightDisabled, subunitHighlightOn)}
                                 className="msp-btn msp-form-control"
                                 id={`${idPrefix}-highlight-subunit-btn`}
                             >
@@ -1388,9 +1410,9 @@ interface LoadDataRowProps {
                             </button>
                             <button
                                 onClick={onSubunitInspect}
-                                disabled={selectedSubunit === 'All' || subunitInspectDisabled}
+                                disabled={!selectedSubunit || subunitInspectDisabled}
                                 aria-pressed={subunitInspectOn}
-                                title={getSubunitInspectTooltip(selectedSubunit === 'All' || subunitInspectDisabled, subunitInspectOn)}
+                                title={getSubunitInspectTooltip(!selectedSubunit || subunitInspectDisabled, subunitInspectOn)}
                                 className="msp-btn msp-form-control"
                                 id={`${idPrefix}-inspect-subunit-btn`}
                             >
@@ -1399,6 +1421,75 @@ interface LoadDataRowProps {
                         </div>
                         {subunitReview && <div className="load-data-control-row" style={{ marginLeft: 12 }}>{subunitReview}</div>}
                     </>
+                )}
+                <div className="load-data-control-row">
+                    <button
+                        type="button"
+                        className="msp-btn msp-form-control"
+                        id={`${idPrefix}-place-controls-toggle-btn`}
+                        onClick={() => setShowPlaceControls((current) => !current)}
+                        title={getControlsToggleTitle('place', showPlaceControls)}
+                    >
+                        {showPlaceControls ? 'Hide Place Controls' : 'Show Place Controls'}
+                    </button>
+                </div>
+                {showPlaceControls && (
+                    <div className="load-data-control-row" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginLeft: 12 }}>
+                        {placeControls.length === 0 && (
+                            <span>No inferred places are available for this structure.</span>
+                        )}
+                        {placeControls.map(place => (
+                            <div
+                                key={place.id}
+                                id={`${idPrefix}-place-${place.id}`}
+                                style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
+                            >
+                                <strong>{place.label}</strong>
+                                <span style={{ fontSize: '0.9em' }}>{place.description}</span>
+                                {place.unavailableReason && (
+                                    <span style={{ fontSize: '0.85em' }}>{place.unavailableReason}</span>
+                                )}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        className="msp-btn msp-form-control"
+                                        id={`${idPrefix}-place-${place.id}-zoom-btn`}
+                                        onClick={place.onZoom}
+                                        disabled={place.zoomDisabled}
+                                        title={place.zoomDisabled ? (place.unavailableReason ?? `Zoom to ${place.label} is unavailable.`) : `Zoom to ${place.label}.`}
+                                    >
+                                        Zoom
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="msp-btn msp-form-control"
+                                        id={`${idPrefix}-place-${place.id}-highlight-btn`}
+                                        onClick={place.onHighlight}
+                                        disabled={place.highlightDisabled}
+                                        aria-pressed={place.highlightOn}
+                                        title={place.highlightDisabled
+                                            ? (place.unavailableReason ?? `${place.label} highlight is unavailable.`)
+                                            : `${place.label} highlight is ${place.highlightOn ? 'On' : 'Off'}. Click to turn it ${place.highlightOn ? 'Off' : 'On'}.`}
+                                    >
+                                        Highlight: {place.highlightOn ? 'On' : 'Off'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="msp-btn msp-form-control"
+                                        id={`${idPrefix}-place-${place.id}-inspect-btn`}
+                                        onClick={place.onInspect}
+                                        disabled={place.inspectDisabled}
+                                        aria-pressed={place.inspectOn}
+                                        title={place.inspectDisabled
+                                            ? (place.unavailableReason ?? `${place.label} inspect is unavailable.`)
+                                            : `${place.label} inspect is ${place.inspectOn ? 'On' : 'Off'}. Click to turn it ${place.inspectOn ? 'Off' : 'On'}.`}
+                                    >
+                                        Inspect: {place.inspectOn ? 'On' : 'Off'}
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
                 )}
 
                 <div className="load-data-control-row">
@@ -1924,8 +2015,8 @@ interface LoadDataRowProps {
 
 
 // Helper to filter chain labels by subunit selection
-function getFilteredChainLabels(selectedSubunit: RibosomeSubunitType, chainLabels: Map<string, string>, subunitToChainIds: Map<string, Set<string>>): Map<string, string> {
-    if (selectedSubunit === 'All') return chainLabels;
+function getFilteredChainLabels(selectedSubunit: RibosomeSubunitSelection, chainLabels: Map<string, string>, subunitToChainIds: Map<string, Set<string>>): Map<string, string> {
+    if (!selectedSubunit || selectedSubunit === 'All') return chainLabels;
     const allowedIds = subunitToChainIds.get(selectedSubunit);
     if (!allowedIds) return new Map();
     return new Map([...chainLabels].filter(([id]) => allowedIds.has(id)));
@@ -2050,6 +2141,7 @@ const LoadDataRow: React.FC<LoadDataRowProps> = ({
     onAdditionalSelectedChainIdsChange,
     onMoveChainSelection,
     additionalResidueControls,
+    placeControls,
     chainSelectDisabled,
     chainZoomLabel,
     chainZoomLabel2,
@@ -2584,6 +2676,7 @@ const LoadDataRow: React.FC<LoadDataRowProps> = ({
                         onAdditionalSelectedChainIdsChange={onAdditionalSelectedChainIdsChange}
                         onMoveChainSelection={onMoveChainSelection}
                         additionalResidueControls={additionalResidueControls}
+                        placeControls={placeControls}
                         chainSelectDisabled={chainSelectDisabled}
                         chainZoomLabel={chainZoomLabel}
                         chainZoomLabel2={chainZoomLabel2}

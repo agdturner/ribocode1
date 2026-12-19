@@ -9,7 +9,7 @@
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import { useState } from 'react';
-import { RibosomeSubunitType } from '../utils/subunit';
+import { RibosomeSubunitSelection } from '../utils/subunit';
 
 // Helper function to create a default subunit to chain IDs map
 const defaultSubunitMap = () => new Map<string, Set<string>>([
@@ -21,12 +21,12 @@ const defaultSubunitMap = () => new Map<string, Set<string>>([
 
 /**
  * Custom React hook for managing subunit state.
- * @param initial The initial selected subunit, default is 'All'.
+ * @param initial The initial selected subunit, default is no explicit selection.
  * @returns An object containing subunitToChainIds, setSubunitToChainIds, selectedSubunit, and setSelectedSubunit.
  */
-export function useSubunitState(initial: RibosomeSubunitType = 'All') {
+export function useSubunitState(initial: RibosomeSubunitSelection = '') {
   const [subunitToChainIds, setSubunitToChainIds] = useState<Map<string, Set<string>>>(defaultSubunitMap());
-  const [selectedSubunit, setSelectedSubunit] = useState<RibosomeSubunitType>(initial);
+  const [selectedSubunit, setSelectedSubunit] = useState<RibosomeSubunitSelection>(initial);
   return {
     subunitToChainIds,
     setSubunitToChainIds,
