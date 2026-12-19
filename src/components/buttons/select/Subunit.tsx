@@ -9,8 +9,8 @@
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import React from 'react';
-import GenericSelectButton, { idSuffix as selectIdSuffix } from './Select';
-import { RibosomeSubunitType, RibosomeSubunitTypes } from '../../../utils/subunit';
+import { idSuffix as selectIdSuffix } from './Select';
+import { RibosomeSubunitSelection, RibosomeSubunitType, RibosomeSubunitTypes } from '../../../utils/subunit';
 
 /**
  * Props for the SubunitSelectButton component.
@@ -22,8 +22,8 @@ import { RibosomeSubunitType, RibosomeSubunitTypes } from '../../../utils/subuni
  */
 export interface SubunitSelectButtonProps {
     disabled: boolean;
-    selectedSubunit?: RibosomeSubunitType;
-    onSelect: (subunit: RibosomeSubunitType) => void;
+    selectedSubunit?: RibosomeSubunitSelection;
+    onSelect: (subunit: RibosomeSubunitSelection) => void;
     label?: string;
     id: string;
     title?: string;
@@ -46,16 +46,22 @@ const SubunitSelectButton: React.FC<SubunitSelectButtonProps> = ({
     id,
     title
 }) => (
-        <GenericSelectButton
-            label={label || 'Select'}
-            options={RibosomeSubunitTypes.filter(option => option !== 'All')}
-            selected={selectedSubunit === 'All' ? '' : selectedSubunit || ''}
-            placeholder="Select a subunit..."
-            onSelect={(value: string) => onSelect(value as RibosomeSubunitType)}
-            disabled={disabled}
-            id={id ?? selectIdSuffix}
-            title={title}
-        />
+        <label title={title}>
+            {label || 'Select'}
+            <select
+                className="msp-select msp-form-control"
+                value={selectedSubunit ?? ''}
+                onChange={e => onSelect(e.target.value as RibosomeSubunitSelection)}
+                disabled={disabled}
+                id={id ?? selectIdSuffix}
+                title={title}
+            >
+                <option value="">None</option>
+                {[...RibosomeSubunitTypes].map((opt: RibosomeSubunitType) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                ))}
+            </select>
+        </label>
 );
 
 export default SubunitSelectButton;

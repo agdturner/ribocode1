@@ -6,6 +6,8 @@ A chronological version based list of changes.
 - Fix camera radius parity after realignment when the target viewer's maximum radius is smaller than the source viewer's radius.
 - Update alignment and highlight E2E tests for RNA-based initial alignment, multi-chain fitting, and explicit subunit selection.
 - Clarify TypeScript file extensions and session fidelity guidance in the Developer Guide.
+- Add Place Controls below Chain Controls with ribosome place inference for polypeptide exit tunnel, tRNA path, and A/P/E sites, including graceful unavailable-state messaging when structure annotations are insufficient.
+- Add explicit `None` and `All` options to Subunit Controls. `None` disables subunit actions while `All` targets the full inferred ribosome set. When `Dim unselected` is enabled, subunit, chain and residue selections are all considered, and with no active selection the full structure is dimmed.
 
 ## [v0.31.0]
 

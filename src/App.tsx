@@ -48,6 +48,7 @@ import GeneralControls from './components/GeneralControls';
 import ComparisonTour from './components/ComparisonTour';
 import SubunitReview from './components/SubunitReview';
 import { restoreSubunitOverrides, serializeSubunitOverrides, type SubunitAssignment, type SubunitEvidence, type SubunitOverrides } from './utils/subunit';
+import type { RibosomeSubunitSelection } from './utils/subunit';
 import { restoreTourStopPlans, type TourStopPlan } from './utils/comparisonTour';
 import { DEFAULT_MOVIE_EXPORT_SETTINGS, restoreMovieExportSettings, type MovieExportSettings } from './utils/comparisonMovieSettings';
 import { ViewerState } from './components/RibocodeViewer';
@@ -70,12 +71,13 @@ import { Structure, StructureElement, StructureProperties, Unit } from 'molstar/
 import { OrderedSet, SortedArray } from 'molstar/lib/mol-data/int';
 import { normalizeChainIdentifier, resolveChainIndices } from './utils/chain';
 import { getResidueInfo, residueSelectionId } from './utils/residue';
-import type { AdditionalResidueControls } from './components/LoadMolecule';
+import type { AdditionalResidueControls, PlaceControl } from './components/LoadMolecule';
 import type { LoadedMolecule, ViewerKey, MoleculeMode } from './types/ribocode';
 import { A, B } from './constants/ribocode';
 import { makeFogSetters, makeClippingSetters, makeZoomHandler, makeChainHighlightToggleHandler, makeSubunitHighlightToggleHandler, makeChainInspectToggleHandler, makeSubunitInspectToggleHandler } from './utils/viewerHelpers';
 import { selectedAtomTypes } from './constants/ribocode';
 import { parseRpNameTableBySpecies } from './utils/rpNameTable';
+import { inferRibosomePlaces, type StructurePlaceDefinition } from './utils/placeControls';
 import { fetchUniProtGeneNamesBatched, parseChainToMoleculeNameFromCifText, parseChainToUniProtFromCifText, UniProtGeneNameCache } from './utils/uniprot';
 import rpNameTableCsv from '../data/input/RP_name_table_uniprot.csv?raw';
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -941,9 +943,12 @@ export function updateFog(pluginA: any, pluginB: any, enabled: boolean, near: nu
 
 function getSelectedSubunitChainIds(
     subunitToChainIds: Map<string, Set<string>>,
-    selectedSubunit: string
+    selectedSubunit: RibosomeSubunitSelection
 ): string[] {
-    if (selectedSubunit === 'All') return [];
+    if (!selectedSubunit) return [];
+    if (selectedSubunit === 'All') {
+        return Array.from(subunitToChainIds.get('All') ?? new Set<string>());
+    }
     const ids = subunitToChainIds.get(selectedSubunit);
     if (!ids) return [];
     return Array.from(ids);
@@ -1072,6 +1077,7 @@ export function buildDimExclusionLoci(config: {
         chainId: string;
         residueIds: string[];
         residueInsCodes?: Record<string, string | undefined>;
+        subunitChainIds?: string[];
     }[];
 }, deps?: {
     getChainLociFn?: typeof getChainLoci;
@@ -1081,7 +1087,19 @@ export function buildDimExclusionLoci(config: {
     const getChainLociFn = deps?.getChainLociFn ?? getChainLoci;
     const getResiduesLociFn = deps?.getResiduesLociFn ?? getResiduesLoci;
     const unionLociFn = deps?.unionLociFn ?? StructureElement.Loci.union;
+    const structureObj = config.plugin?.managers?.structure?.hierarchy?.current?.structures?.find(
+        s => s.cell.transform.ref === config.structureRef
+    )?.cell?.obj?.data;
     let merged: StructureElement.Loci | null = null;
+    const uniqueSubunitChainIds = Array.from(new Set(
+        config.selections.flatMap(selection => selection.subunitChainIds ?? []).filter(Boolean)
+    ));
+    for (const chainId of uniqueSubunitChainIds) {
+        const subunitLoci = getChainLociFn(config.plugin, config.structureRef, chainId);
+        if (subunitLoci && !StructureElement.Loci.isEmpty(subunitLoci)) {
+            merged = merged ? unionLociFn(merged, subunitLoci) : subunitLoci;
+        }
+    }
     for (const selection of config.selections) {
         if (!selection.chainId) continue;
         const residueIds = Array.from(new Set(selection.residueIds.filter(Boolean)));
@@ -1095,6 +1113,10 @@ export function buildDimExclusionLoci(config: {
         }
     }
 
+    if (!merged && structureObj) {
+        const allLoci = Structure.toStructureElementLoci(structureObj);
+        return StructureElement.Loci.none(allLoci.structure);
+    }
     return merged;
 }
 
@@ -4104,6 +4126,12 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [subunitInspectOnAAligned, setSubunitInspectOnAAligned] = useState(false);
     const [subunitInspectOnBAlignedTo, setSubunitInspectOnBAlignedTo] = useState(false);
     const [subunitInspectOnBAligned, setSubunitInspectOnBAligned] = useState(false);
+    const [placeHighlightOnAlignedTo, setPlaceHighlightOnAlignedTo] = useState<Record<string, boolean>>({});
+    const [placeHighlightOnAligned, setPlaceHighlightOnAligned] = useState<Record<string, boolean>>({});
+    const [placeInspectOnAAlignedTo, setPlaceInspectOnAAlignedTo] = useState<Record<string, boolean>>({});
+    const [placeInspectOnAAligned, setPlaceInspectOnAAligned] = useState<Record<string, boolean>>({});
+    const [placeInspectOnBAlignedTo, setPlaceInspectOnBAlignedTo] = useState<Record<string, boolean>>({});
+    const [placeInspectOnBAligned, setPlaceInspectOnBAligned] = useState<Record<string, boolean>>({});
 
     useEffect(() => {
         if (!viewerAReady || clippingAInitializedRef.current) return;
@@ -5545,6 +5573,87 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             };
         });
     };
+    const makePlaceControls = (dataset: ColorThemeMode, viewer: 'A' | 'B'): PlaceControl[] => {
+        const alignedTo = dataset === 'AlignedTo';
+        const places = alignedTo ? inferredPlacesAlignedTo : inferredPlacesAligned;
+        const pluginRef = viewer === 'A' ? viewerA.ref : viewerB.ref;
+        const otherPluginRef = viewer === 'A' ? viewerB.ref : viewerA.ref;
+        const structureRef = alignedTo
+            ? (viewer === 'A' ? structureRefAAlignedTo : structureRefBAlignedTo)
+            : (viewer === 'A' ? structureRefAAligned : structureRefBAligned);
+        const otherStructureRef = alignedTo
+            ? (viewer === 'A' ? structureRefBAlignedTo : structureRefAAlignedTo)
+            : (viewer === 'A' ? structureRefBAligned : structureRefAAligned);
+        const visible = alignedTo
+            ? (viewer === 'A' ? viewerA.isMoleculeAlignedToVisible : viewerB.isMoleculeAlignedToVisible)
+            : (viewer === 'A' ? viewerA.isMoleculeAlignedVisible : viewerB.isMoleculeAlignedVisible);
+        const placeHighlightState = alignedTo ? placeHighlightOnAlignedTo : placeHighlightOnAligned;
+        const setPlaceHighlightState = alignedTo ? setPlaceHighlightOnAlignedTo : setPlaceHighlightOnAligned;
+        const placeInspectState = alignedTo
+            ? (viewer === 'A' ? placeInspectOnAAlignedTo : placeInspectOnBAlignedTo)
+            : (viewer === 'A' ? placeInspectOnAAligned : placeInspectOnBAligned);
+        const setPlaceInspectState = alignedTo
+            ? (viewer === 'A' ? setPlaceInspectOnAAlignedTo : setPlaceInspectOnBAlignedTo)
+            : (viewer === 'A' ? setPlaceInspectOnAAligned : setPlaceInspectOnBAligned);
+        return places.map(place => {
+            const chainIds = place.chainIds;
+            const hasPlace = chainIds.length > 0;
+            const highlightOn = visible ? Boolean(placeHighlightState[place.id]) : false;
+            const inspectOn = visible ? Boolean(placeInspectState[place.id]) : false;
+            const zoom = makeZoomHandler({
+                pluginRef,
+                structureRef,
+                property: 'subunit-test',
+                chainId: chainIds[0] ?? '',
+                chainIds,
+                syncChainIds: chainIds,
+                sync: syncEnabled,
+                syncPluginRef: otherPluginRef,
+                syncStructureRef: otherStructureRef,
+                zoomExtraRadius: viewer === 'A' ? zoomExtraRadiusA : zoomExtraRadiusB,
+                zoomMinRadius: viewer === 'A' ? zoomMinRadiusA : zoomMinRadiusB,
+                onAfterZoom: () => syncClippingFromMolstarAfterZoom(viewer === 'A' ? A : B, syncEnabled),
+            });
+            const highlight = makeSubunitHighlightToggleHandler({
+                pluginRef,
+                structureRef,
+                chainIds,
+                isHighlighted: Boolean(placeHighlightState[place.id]),
+                setIsHighlighted: makePlaceStateSetter(setPlaceHighlightState, place.id),
+                sync: syncEnabled,
+                syncPluginRef: otherPluginRef,
+                syncStructureRef: otherStructureRef,
+                syncChainIds: chainIds,
+            });
+            const inspect = makeSubunitInspectToggleHandler({
+                pluginRef,
+                structureRef,
+                chainIds,
+                isInspecting: Boolean(placeInspectState[place.id]),
+                setIsInspecting: makePlaceStateSetter(setPlaceInspectState, place.id),
+                sync: syncEnabled,
+                syncPluginRef: otherPluginRef,
+                syncStructureRef: otherStructureRef,
+                syncChainIds: chainIds,
+            });
+            const unavailableReason = place.unavailableReason;
+            return {
+                id: place.id,
+                label: place.label,
+                description: place.description,
+                chainIds,
+                unavailableReason,
+                onZoom: zoom.handleButtonClick,
+                zoomDisabled: !visible || !hasPlace,
+                onHighlight: highlight.handleButtonClick,
+                highlightOn,
+                highlightDisabled: !visible || (!hasPlace && !highlightOn),
+                onInspect: inspect.handleButtonClick,
+                inspectOn,
+                inspectDisabled: !visible || (!hasPlace && !inspectOn),
+            };
+        });
+    };
 
     const makeCombinedHighlight = (dataset: ColorThemeMode, viewer: 'A' | 'B') => {
         const controls = dataset === 'AlignedTo'
@@ -5604,6 +5713,55 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         () => getSelectedSubunitChainIds(subunitToChainIdsAligned as unknown as Map<string, Set<string>>, selectedSubunitAligned),
         [subunitToChainIdsAligned, selectedSubunitAligned]
     );
+    const inferredPlacesAlignedTo = useMemo(
+        () => inferRibosomePlaces(
+            chainInfoAlignedTo.chainLabels,
+            subunitToChainIdsAlignedTo as unknown as Map<string, Set<string>>
+        ),
+        [chainInfoAlignedTo.chainLabels, subunitToChainIdsAlignedTo]
+    );
+    const inferredPlacesAligned = useMemo(
+        () => inferRibosomePlaces(
+            chainInfoAligned.chainLabels,
+            subunitToChainIdsAligned as unknown as Map<string, Set<string>>
+        ),
+        [chainInfoAligned.chainLabels, subunitToChainIdsAligned]
+    );
+    const filterPlaceState = useCallback((state: Record<string, boolean>, places: StructurePlaceDefinition[]) => {
+        const allowed = new Set(places.map(place => place.id));
+        const next: Record<string, boolean> = {};
+        for (const [id, on] of Object.entries(state)) {
+            if (allowed.has(id)) next[id] = on;
+        }
+        return next;
+    }, []);
+
+    useEffect(() => {
+        setPlaceHighlightOnAlignedTo(prev => filterPlaceState(prev, inferredPlacesAlignedTo));
+        setPlaceInspectOnAAlignedTo(prev => filterPlaceState(prev, inferredPlacesAlignedTo));
+        setPlaceInspectOnBAlignedTo(prev => filterPlaceState(prev, inferredPlacesAlignedTo));
+    }, [filterPlaceState, inferredPlacesAlignedTo]);
+
+    useEffect(() => {
+        setPlaceHighlightOnAligned(prev => filterPlaceState(prev, inferredPlacesAligned));
+        setPlaceInspectOnAAligned(prev => filterPlaceState(prev, inferredPlacesAligned));
+        setPlaceInspectOnBAligned(prev => filterPlaceState(prev, inferredPlacesAligned));
+    }, [filterPlaceState, inferredPlacesAligned]);
+
+    const makePlaceStateSetter = useCallback((
+        setState: React.Dispatch<React.SetStateAction<Record<string, boolean>>>,
+        placeId: string
+    ): React.Dispatch<React.SetStateAction<boolean>> => {
+        return (value) => {
+            setState(prev => {
+                const current = Boolean(prev[placeId]);
+                const nextValue = typeof value === 'function'
+                    ? (value as (previous: boolean) => boolean)(current)
+                    : value;
+                return { ...prev, [placeId]: nextValue };
+            });
+        };
+    }, []);
 
     const subunitZoomAAlignedTo = makeZoomHandler({
         pluginRef: viewerA.ref,
@@ -8930,6 +9088,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     setAdditionalSelectedChainIds: handleAdditionalChainIdsAlignedToChange,
                                     onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('AlignedTo', index, direction),
                                     additionalResidueControls: makeAdditionalResidueControls('AlignedTo', 'A'),
+                                    placeControls: makePlaceControls('AlignedTo', 'A'),
                                     chainZoomLabel: selectedChainIdAlignedTo && chainInfoAlignedTo.chainLabels.has(selectedChainIdAlignedTo)
                                         ? chainInfoAlignedTo.chainLabels.get(selectedChainIdAlignedTo) ?? ''
                                         : '',
@@ -9120,6 +9279,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     setAdditionalSelectedChainIds: handleAdditionalChainIdsAlignedChange,
                                     onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('Aligned', index, direction),
                                     additionalResidueControls: makeAdditionalResidueControls('Aligned', 'A'),
+                                    placeControls: makePlaceControls('Aligned', 'A'),
                                     chainZoomLabel: selectedChainIdAligned && chainInfoAligned.chainLabels.has(selectedChainIdAligned)
                                         ? chainInfoAligned.chainLabels.get(selectedChainIdAligned) ?? ''
                                         : '',
@@ -9416,6 +9576,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     setAdditionalSelectedChainIds: handleAdditionalChainIdsAlignedToChange,
                                     onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('AlignedTo', index, direction),
                                     additionalResidueControls: makeAdditionalResidueControls('AlignedTo', 'B'),
+                                    placeControls: makePlaceControls('AlignedTo', 'B'),
                                     chainZoomLabel: selectedChainIdAlignedTo && chainInfoAlignedTo.chainLabels.has(selectedChainIdAlignedTo)
                                         ? chainInfoAlignedTo.chainLabels.get(selectedChainIdAlignedTo) ?? ''
                                         : '',
@@ -9606,6 +9767,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     setAdditionalSelectedChainIds: handleAdditionalChainIdsAlignedChange,
                                     onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('Aligned', index, direction),
                                     additionalResidueControls: makeAdditionalResidueControls('Aligned', 'B'),
+                                    placeControls: makePlaceControls('Aligned', 'B'),
                                     chainZoomLabel: selectedChainIdAligned && chainInfoAligned.chainLabels.has(selectedChainIdAligned)
                                         ? chainInfoAligned.chainLabels.get(selectedChainIdAligned) ?? ''
                                         : '',

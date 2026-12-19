@@ -3,6 +3,7 @@ import { MmcifFormat } from 'molstar/lib/mol-model-formats/structure/mmcif';
 import { inferSpeciesKeyFromModel, type RpNameLookupBySpecies } from './rpNameTable';
 
 export type RibosomeSubunitType = 'All' | 'Large' | 'Small' | 'Other';
+export type RibosomeSubunitSelection = '' | RibosomeSubunitType;
 export const RibosomeSubunitTypes: RibosomeSubunitType[] = ['All', 'Large', 'Small', 'Other'];
 export type SubunitAssignment = Exclude<RibosomeSubunitType, 'All'>;
 export type SubunitOverrides = Record<string, SubunitAssignment>;

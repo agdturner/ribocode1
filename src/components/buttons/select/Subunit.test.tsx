@@ -14,7 +14,7 @@ import '@testing-library/jest-dom';
 import SubunitSelectButton from './Subunit';
 
 describe('SubunitSelectButton', () => {
-    it('renders the placeholder and only selectable subunits', () => {
+    it('renders None, All and selectable subunits', () => {
         const { getByLabelText, getByText } = render(
                 <SubunitSelectButton
                     disabled={false}
@@ -24,19 +24,18 @@ describe('SubunitSelectButton', () => {
                 />
         );
         expect(getByLabelText('Select')).toBeInTheDocument();
-        ['Large', 'Small', 'Other'].forEach(opt => {
+        ['All', 'Large', 'Small', 'Other'].forEach(opt => {
             expect(getByText(opt)).toBeInTheDocument();
         });
         expect(getByLabelText('Select')).toHaveValue('');
-        expect(getByText('Select a subunit...')).toBeDisabled();
-        expect(getByLabelText('Select').querySelector('option[value="All"]')).toBeNull();
+        expect(getByText('None')).toBeInTheDocument();
     });
 
-    it('displays the placeholder for the legacy All value', () => {
+    it('displays the explicit All value when selected', () => {
         const { getByLabelText } = render(
             <SubunitSelectButton disabled={false} selectedSubunit="All" onSelect={() => {}} id="legacy-select" />
         );
-        expect(getByLabelText('Select')).toHaveValue('');
+        expect(getByLabelText('Select')).toHaveValue('All');
     });
 
     it('renders with custom label', () => {

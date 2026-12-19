@@ -37,7 +37,7 @@ describe('LoadDataRow', () => {
             ['Small', new Set()],
             ['Other', new Set()],
         ]) as Map<import('../utils/subunit').RibosomeSubunitType, Set<string>>,
-        selectedSubunit: 'All' as import('../utils/subunit').RibosomeSubunitType,
+        selectedSubunit: '' as import('../utils/subunit').RibosomeSubunitSelection,
         onSelectSubunit: vi.fn(),
         subunitSelectDisabled: false,
         subunitZoomLabel: 'All',
@@ -645,6 +645,43 @@ describe('LoadDataRow', () => {
         expect(baseProps.onResidueZoom).toHaveBeenCalled();
     });
 
+    it('renders place controls and calls place handlers', () => {
+        const onPlaceZoom = vi.fn();
+        const onPlaceHighlight = vi.fn();
+        const onPlaceInspect = vi.fn();
+        render(
+            <LoadDataRow
+                {...baseProps}
+                isLoaded={true}
+                placeControls={[
+                    {
+                        id: 'a-site',
+                        label: 'A site',
+                        description: 'Aminoacyl/arrival site',
+                        chainIds: ['TA'],
+                        onZoom: onPlaceZoom,
+                        zoomDisabled: false,
+                        onHighlight: onPlaceHighlight,
+                        highlightOn: false,
+                        highlightDisabled: false,
+                        onInspect: onPlaceInspect,
+                        inspectOn: false,
+                        inspectDisabled: false,
+                    },
+                ]}
+            />
+        );
+
+        fireEvent.click(screen.getByText('Show Place Controls'));
+        fireEvent.click(document.getElementById('test-viewer-a-place-a-site-zoom-btn') as HTMLButtonElement);
+        fireEvent.click(document.getElementById('test-viewer-a-place-a-site-highlight-btn') as HTMLButtonElement);
+        fireEvent.click(document.getElementById('test-viewer-a-place-a-site-inspect-btn') as HTMLButtonElement);
+
+        expect(onPlaceZoom).toHaveBeenCalled();
+        expect(onPlaceHighlight).toHaveBeenCalled();
+        expect(onPlaceInspect).toHaveBeenCalled();
+    });
+
     it('renders long loaded filenames in the wrapping label element', () => {
         const veryLongFilename = 'very_long_dataset_name_that_should_wrap_across_multiple_lines_in_the_column_layout_for_stability_and_readability_1234567890.cif';
         const { container } = render(
@@ -721,7 +758,7 @@ describe('LoadDataRow', () => {
         expect(dimToggle).toBeInTheDocument();
         expect(dimToggle).toHaveAttribute(
             'title',
-            'Dim unselected is currently Off. Turn it On to grey and adjust the opacity of unselected atoms/residues while keeping selected chains emphasized.'
+            'Dim unselected is currently Off. Turn it On to grey and adjust the opacity of unselected atoms/residues while keeping selected subunits/chains emphasized.'
         );
         expect(dimToggle).toHaveAttribute('aria-pressed', 'false');
         fireEvent.click(dimToggle);
@@ -759,7 +796,7 @@ describe('LoadDataRow', () => {
         const dimToggle = document.getElementById('test-viewer-a-dim-unselected-toggle-btn') as HTMLButtonElement;
         expect(dimToggle).toHaveAttribute(
             'title',
-            'Dim unselected is currently Off. Turn it On to grey and adjust the opacity of unselected atoms/residues while keeping selected residues emphasized.'
+            'Dim unselected is currently Off. Turn it On to grey and adjust the opacity of unselected atoms/residues while keeping selected subunits/chains/residues emphasized.'
         );
     });
 
