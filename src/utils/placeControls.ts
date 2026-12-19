@@ -10,6 +10,9 @@ export interface StructurePlaceDefinition {
     label: string;
     description: string;
     chainIds: string[];
+    strategy: 'label-heuristic' | 'reference-alignment' | 'landmark-proximity';
+    confidence: 'high' | 'medium' | 'low' | 'unavailable';
+    evidence: string[];
     unavailableReason?: string;
 }
 
@@ -86,6 +89,16 @@ function collectSiteSpecificTrnaChains(trnaChains: string[], chainLabels: Map<st
     };
 }
 
+function getHeuristicConfidence(
+    placeId: StructurePlaceId,
+    chainIds: string[]
+): StructurePlaceDefinition['confidence'] {
+    if (chainIds.length === 0) return 'unavailable';
+    if (placeId === 'trna-path') return chainIds.length >= 2 ? 'medium' : 'low';
+    if (placeId === 'polypeptide-exit-tunnel') return chainIds.length >= 2 ? 'medium' : 'low';
+    return 'medium';
+}
+
 export function inferRibosomePlaces(
     chainLabels: Map<string, string>,
     subunitToChainIds: SubunitMap
@@ -98,8 +111,23 @@ export function inferRibosomePlaces(
 
     const trnaPath = uniqueSorted([...trnaChains, ...aSite, ...pSite, ...eSite]);
     const unknownSites = trnaChains.length > 0 && aSite.length === 0 && pSite.length === 0 && eSite.length === 0
-        ? 'tRNA chains detected, but A/P/E site-specific chain labels were not found in this structure.'
+        ? 'tRNA chains found, but A/P/E labels are missing in this structure.'
         : undefined;
+    const tunnelEvidence = tunnelChains.length > 0
+        ? [`Matched large-subunit marker chains: ${tunnelChains.join(', ')}`]
+        : ['No large-subunit exit-tunnel markers matched the current labels.'];
+    const trnaPathEvidence = trnaPath.length > 0
+        ? [`Matched tRNA-labelled chains: ${trnaPath.join(', ')}`]
+        : ['No tRNA-labelled chains were found in current chain labels.'];
+    const aSiteEvidence = aSite.length > 0
+        ? [`Matched A-site label cues on chains: ${aSite.join(', ')}`]
+        : ['No A-site tRNA label cues were found.'];
+    const pSiteEvidence = pSite.length > 0
+        ? [`Matched P-site label cues on chains: ${pSite.join(', ')}`]
+        : ['No P-site tRNA label cues were found.'];
+    const eSiteEvidence = eSite.length > 0
+        ? [`Matched E-site label cues on chains: ${eSite.join(', ')}`]
+        : ['No E-site tRNA label cues were found.'];
 
     const places: StructurePlaceDefinition[] = [
         {
@@ -107,6 +135,9 @@ export function inferRibosomePlaces(
             label: 'Polypeptide exit tunnel',
             description: PLACE_DESCRIPTIONS['polypeptide-exit-tunnel'],
             chainIds: tunnelChains,
+            strategy: 'label-heuristic',
+            confidence: getHeuristicConfidence('polypeptide-exit-tunnel', tunnelChains),
+            evidence: tunnelEvidence,
             unavailableReason: tunnelChains.length === 0
                 ? 'No exit-tunnel marker chains were inferred for this structure.'
                 : undefined,
@@ -116,6 +147,9 @@ export function inferRibosomePlaces(
             label: 'tRNA path',
             description: PLACE_DESCRIPTIONS['trna-path'],
             chainIds: trnaPath,
+            strategy: 'label-heuristic',
+            confidence: getHeuristicConfidence('trna-path', trnaPath),
+            evidence: trnaPathEvidence,
             unavailableReason: trnaPath.length === 0
                 ? 'No tRNA chains were inferred for this structure.'
                 : undefined,
@@ -125,21 +159,30 @@ export function inferRibosomePlaces(
             label: 'A site',
             description: PLACE_DESCRIPTIONS['a-site'],
             chainIds: aSite,
-            unavailableReason: aSite.length === 0 ? (unknownSites ?? 'No A-site tRNA chain was inferred for this structure.') : undefined,
+            strategy: 'label-heuristic',
+            confidence: getHeuristicConfidence('a-site', aSite),
+            evidence: aSiteEvidence,
+            unavailableReason: aSite.length === 0 ? (unknownSites ?? 'A-site tRNA was not identified in this structure.') : undefined,
         },
         {
             id: 'p-site',
             label: 'P site',
             description: PLACE_DESCRIPTIONS['p-site'],
             chainIds: pSite,
-            unavailableReason: pSite.length === 0 ? (unknownSites ?? 'No P-site tRNA chain was inferred for this structure.') : undefined,
+            strategy: 'label-heuristic',
+            confidence: getHeuristicConfidence('p-site', pSite),
+            evidence: pSiteEvidence,
+            unavailableReason: pSite.length === 0 ? (unknownSites ?? 'P-site tRNA was not identified in this structure.') : undefined,
         },
         {
             id: 'e-site',
             label: 'E site',
             description: PLACE_DESCRIPTIONS['e-site'],
             chainIds: eSite,
-            unavailableReason: eSite.length === 0 ? (unknownSites ?? 'No E-site tRNA chain was inferred for this structure.') : undefined,
+            strategy: 'label-heuristic',
+            confidence: getHeuristicConfidence('e-site', eSite),
+            evidence: eSiteEvidence,
+            unavailableReason: eSite.length === 0 ? (unknownSites ?? 'E-site tRNA was not identified in this structure.') : undefined,
         },
     ];
 

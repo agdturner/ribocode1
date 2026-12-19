@@ -707,6 +707,135 @@ export function getResiduesLoci(
     return chainLoci(structureObj, chainId, residueCodes);
 }
 
+export interface ResidueGroupSelection {
+    chainId: string;
+    residueIds: string[];
+    residueInsCodes?: Record<string, string | undefined>;
+}
+
+export function getResidueGroupsLoci(
+    plugin: PluginUIContext,
+    structureRef: string,
+    groups: ResidueGroupSelection[]
+) {
+    if (!Array.isArray(groups) || groups.length === 0) return null;
+    let mergedLoci: StructureElement.Loci | null = null;
+    for (const group of groups) {
+        if (!group?.chainId || !Array.isArray(group.residueIds) || group.residueIds.length === 0) continue;
+        const loci = getResiduesLoci(
+            plugin,
+            structureRef,
+            group.chainId,
+            group.residueIds,
+            group.residueInsCodes
+        );
+        if (!loci) continue;
+        mergedLoci = mergedLoci ? StructureElement.Loci.union(mergedLoci, loci) : loci;
+    }
+    return mergedLoci;
+}
+
+export function focusLociOnResidueGroups(
+    plugin: PluginUIContext,
+    structureRef: string,
+    groups: ResidueGroupSelection[],
+    syncPlugin?: PluginUIContext,
+    zoomExtraRadius?: number,
+    zoomMinRadius?: number,
+    syncStructureRef?: string,
+    syncGroups?: ResidueGroupSelection[]
+) {
+    const loci = getResidueGroupsLoci(plugin, structureRef, groups);
+    if (!loci) return;
+    const focusOptions = (zoomExtraRadius !== undefined && zoomMinRadius !== undefined)
+        ? { extraRadius: zoomExtraRadius, minRadius: zoomMinRadius }
+        : undefined;
+    plugin.managers.camera.focusLoci(loci, focusOptions);
+    if (syncPlugin) {
+        const syncLoci = getResidueGroupsLoci(syncPlugin, syncStructureRef ?? structureRef, syncGroups ?? groups);
+        if (syncLoci) syncPlugin.managers.camera.focusLoci(syncLoci, focusOptions);
+    }
+}
+
+export function highlightLociOnResidueGroups(
+    plugin: PluginUIContext,
+    structureRef: string,
+    groups: ResidueGroupSelection[],
+    mode: HighlightDisplayMode = 'overlay',
+    syncPlugin?: PluginUIContext,
+    syncStructureRef?: string,
+    syncGroups?: ResidueGroupSelection[]
+) {
+    const applyHighlight = (
+        targetPlugin: PluginUIContext,
+        targetStructureRef: string,
+        targetGroups: ResidueGroupSelection[]
+    ) => {
+        const loci = getResidueGroupsLoci(targetPlugin, targetStructureRef, targetGroups);
+        applyLociHighlightByMode(targetPlugin, targetStructureRef, loci, RESIDUE_HIGHLIGHT_COLOR, mode);
+    };
+
+    applyHighlight(plugin, structureRef, groups);
+    if (syncPlugin) applyHighlight(syncPlugin, syncStructureRef ?? structureRef, syncGroups ?? groups);
+}
+
+export function unhighlightLociOnResidueGroups(
+    plugin: PluginUIContext,
+    structureRef: string,
+    groups: ResidueGroupSelection[],
+    syncPlugin?: PluginUIContext,
+    syncStructureRef?: string,
+    syncGroups?: ResidueGroupSelection[]
+) {
+    const removeHighlight = (
+        targetPlugin: PluginUIContext,
+        targetStructureRef: string,
+        targetGroups: ResidueGroupSelection[]
+    ) => {
+        const loci = getResidueGroupsLoci(targetPlugin, targetStructureRef, targetGroups);
+        if (!loci) return;
+        if (clearColorLayerForLoci(targetPlugin, targetStructureRef, loci)) return;
+        const lociSelects = targetPlugin.managers.interactivity?.lociSelects;
+        if (lociSelects?.deselect) {
+            lociSelects.deselect({ loci }, false);
+            return;
+        }
+        if (lociSelects?.deselectAll) lociSelects.deselectAll();
+    };
+
+    removeHighlight(plugin, structureRef, groups);
+    if (syncPlugin) removeHighlight(syncPlugin, syncStructureRef ?? structureRef, syncGroups ?? groups);
+}
+
+export function inspectLociOnResidueGroups(
+    plugin: PluginUIContext,
+    structureRef: string,
+    groups: ResidueGroupSelection[],
+    syncPlugin?: PluginUIContext,
+    syncStructureRef?: string,
+    syncGroups?: ResidueGroupSelection[]
+) {
+    const applyFocus = (
+        targetPlugin: PluginUIContext,
+        targetStructureRef: string,
+        targetGroups: ResidueGroupSelection[]
+    ) => {
+        const loci = getResidueGroupsLoci(targetPlugin, targetStructureRef, targetGroups);
+        if (!loci) return;
+        const focusManager = targetPlugin.managers.structure?.focus;
+        if (focusManager?.setFromLoci) {
+            focusManager.setFromLoci(loci);
+            return;
+        }
+        if (focusManager?.set) {
+            focusManager.set({ loci, label: `residue-groups:${targetGroups.map(group => group.chainId).join(',')}` });
+        }
+    };
+
+    applyFocus(plugin, structureRef, groups);
+    if (syncPlugin) applyFocus(syncPlugin, syncStructureRef ?? structureRef, syncGroups ?? groups);
+}
+
 /**
  * Focus the camera on multiple residues in a chain, with optional sync to another plugin.
  */

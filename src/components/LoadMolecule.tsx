@@ -38,6 +38,25 @@ export interface PlaceControl {
     label: string;
     description: string;
     chainIds: string[];
+    strategy: 'label-heuristic' | 'reference-alignment' | 'landmark-proximity';
+    confidence: 'high' | 'medium' | 'low' | 'unavailable';
+    evidence: string[];
+    unavailableReason?: string;
+    onZoom: () => void;
+    zoomDisabled: boolean;
+    onHighlight: () => void;
+    highlightOn: boolean;
+    highlightDisabled: boolean;
+    onInspect: () => void;
+    inspectOn: boolean;
+    inspectDisabled: boolean;
+}
+
+export interface TranslationComponentControl {
+    id: string;
+    label: string;
+    description: string;
+    chainIds: string[];
     unavailableReason?: string;
     onZoom: () => void;
     zoomDisabled: boolean;
@@ -440,6 +459,7 @@ interface LoadDataRowProps {
     onMoveChainSelection?: (index: number, direction: -1 | 1) => void;
     additionalResidueControls?: AdditionalResidueControls[];
     placeControls?: PlaceControl[];
+    translationComponentControls?: TranslationComponentControl[];
     chainSelectDisabled: boolean;
     chainZoomLabel: string;
     chainZoomLabel2?: string;
@@ -595,6 +615,7 @@ interface LoadDataRowProps {
         onMoveChainSelection?: (index: number, direction: -1 | 1) => void;
         additionalResidueControls?: AdditionalResidueControls[];
         placeControls?: PlaceControl[];
+        translationComponentControls?: TranslationComponentControl[];
         onClearChainId2?: () => void;
         onClearChainId3?: () => void;
         chainSelectDisabled: boolean;
@@ -743,6 +764,7 @@ interface LoadDataRowProps {
         onMoveChainSelection,
         additionalResidueControls = [],
         placeControls = [],
+        translationComponentControls = [],
         chainSelectDisabled,
         chainZoomLabel,
         chainZoomLabel2 = '',
@@ -845,6 +867,7 @@ interface LoadDataRowProps {
         const [showSubunitControls, setShowSubunitControls] = React.useState(false);
         const [showChainControls, setShowChainControls] = React.useState(false);
         const [showPlaceControls, setShowPlaceControls] = React.useState(false);
+        const [showTranslationComponentControls, setShowTranslationComponentControls] = React.useState(false);
         const [showSelectChainControls, setShowSelectChainControls] = React.useState(false);
         const [showSelectChain2Controls, setShowSelectChain2Controls] = React.useState(false);
         const [showSelectChain3Controls, setShowSelectChain3Controls] = React.useState(false);
@@ -1426,6 +1449,77 @@ interface LoadDataRowProps {
                     <button
                         type="button"
                         className="msp-btn msp-form-control"
+                        id={`${idPrefix}-translation-components-controls-toggle-btn`}
+                        onClick={() => setShowTranslationComponentControls((current) => !current)}
+                        title={getControlsToggleTitle('translation component', showTranslationComponentControls)}
+                    >
+                        {showTranslationComponentControls ? 'Hide Translation Components Controls' : 'Show Translation Components Controls'}
+                    </button>
+                </div>
+                {showTranslationComponentControls && (
+                    <div className="load-data-control-row" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginLeft: 12 }}>
+                        {translationComponentControls.length === 0 && (
+                            <span>No inferred translation components are available for this structure.</span>
+                        )}
+                        {translationComponentControls.map(component => (
+                            <div
+                                key={component.id}
+                                id={`${idPrefix}-translation-component-${component.id}`}
+                                style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
+                            >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                    <strong>{component.label}</strong>
+                                </div>
+                                <span style={{ fontSize: '0.9em' }}>{component.description}</span>
+                                {component.unavailableReason && (
+                                    <span style={{ fontSize: '0.85em' }}>{component.unavailableReason}</span>
+                                )}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                    <button
+                                        type="button"
+                                        className="msp-btn msp-form-control"
+                                        id={`${idPrefix}-translation-component-${component.id}-zoom-btn`}
+                                        onClick={component.onZoom}
+                                        disabled={component.zoomDisabled}
+                                        title={component.zoomDisabled ? (component.unavailableReason ?? `Zoom to ${component.label} is unavailable.`) : `Zoom to ${component.label}.`}
+                                    >
+                                        Zoom
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="msp-btn msp-form-control"
+                                        id={`${idPrefix}-translation-component-${component.id}-highlight-btn`}
+                                        onClick={component.onHighlight}
+                                        disabled={component.highlightDisabled}
+                                        aria-pressed={component.highlightOn}
+                                        title={component.highlightDisabled
+                                            ? (component.unavailableReason ?? `${component.label} highlight is unavailable.`)
+                                            : `${component.label} highlight is ${component.highlightOn ? 'On' : 'Off'}. Click to turn it ${component.highlightOn ? 'Off' : 'On'}.`}
+                                    >
+                                        Highlight: {component.highlightOn ? 'On' : 'Off'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="msp-btn msp-form-control"
+                                        id={`${idPrefix}-translation-component-${component.id}-inspect-btn`}
+                                        onClick={component.onInspect}
+                                        disabled={component.inspectDisabled}
+                                        aria-pressed={component.inspectOn}
+                                        title={component.inspectDisabled
+                                            ? (component.unavailableReason ?? `${component.label} inspect is unavailable.`)
+                                            : `${component.label} inspect is ${component.inspectOn ? 'On' : 'Off'}. Click to turn it ${component.inspectOn ? 'Off' : 'On'}.`}
+                                    >
+                                        Inspect: {component.inspectOn ? 'On' : 'Off'}
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                <div className="load-data-control-row">
+                    <button
+                        type="button"
+                        className="msp-btn msp-form-control"
                         id={`${idPrefix}-place-controls-toggle-btn`}
                         onClick={() => setShowPlaceControls((current) => !current)}
                         title={getControlsToggleTitle('place', showPlaceControls)}
@@ -1444,8 +1538,27 @@ interface LoadDataRowProps {
                                 id={`${idPrefix}-place-${place.id}`}
                                 style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
                             >
-                                <strong>{place.label}</strong>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                    <strong>{place.label}</strong>
+                                    <span
+                                        style={{ fontSize: '0.8em', border: '1px solid #bbb', borderRadius: 4, padding: '1px 6px' }}
+                                        title={`Inference strategy: ${place.strategy}. Confidence: ${place.confidence}.`}
+                                    >
+                                        {place.strategy} • {place.confidence}
+                                    </span>
+                                </div>
                                 <span style={{ fontSize: '0.9em' }}>{place.description}</span>
+                                {(place.unavailableReason
+                                    ? place.evidence.filter(item => item !== place.unavailableReason)
+                                    : place.evidence).length > 0 && (
+                                    <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.85em' }}>
+                                        {(place.unavailableReason
+                                            ? place.evidence.filter(item => item !== place.unavailableReason)
+                                            : place.evidence).map((item, index) => (
+                                            <li key={`${place.id}-evidence-${index}`}>{item}</li>
+                                        ))}
+                                    </ul>
+                                )}
                                 {place.unavailableReason && (
                                     <span style={{ fontSize: '0.85em' }}>{place.unavailableReason}</span>
                                 )}
@@ -2142,6 +2255,7 @@ const LoadDataRow: React.FC<LoadDataRowProps> = ({
     onMoveChainSelection,
     additionalResidueControls,
     placeControls,
+    translationComponentControls,
     chainSelectDisabled,
     chainZoomLabel,
     chainZoomLabel2,
@@ -2677,6 +2791,7 @@ const LoadDataRow: React.FC<LoadDataRowProps> = ({
                         onMoveChainSelection={onMoveChainSelection}
                         additionalResidueControls={additionalResidueControls}
                         placeControls={placeControls}
+                        translationComponentControls={translationComponentControls}
                         chainSelectDisabled={chainSelectDisabled}
                         chainZoomLabel={chainZoomLabel}
                         chainZoomLabel2={chainZoomLabel2}

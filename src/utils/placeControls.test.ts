@@ -39,5 +39,8 @@ describe('inferRibosomePlaces', () => {
         expect(byId['a-site'].chainIds).toEqual(['TA']);
         expect(byId['p-site'].chainIds).toEqual(['TP']);
         expect(byId['e-site'].chainIds).toEqual(['TE']);
+        expect(byId['a-site'].strategy).toBe('label-heuristic');
+        expect(byId['a-site'].confidence).toBe('medium');
+        expect(byId['a-site'].evidence[0]).toContain('Matched A-site label cues');
     });
 });

@@ -659,6 +659,9 @@ describe('LoadDataRow', () => {
                         label: 'A site',
                         description: 'Aminoacyl/arrival site',
                         chainIds: ['TA'],
+                        strategy: 'label-heuristic',
+                        confidence: 'medium',
+                        evidence: ['Matched A-site label cues on chains: TA'],
                         onZoom: onPlaceZoom,
                         zoomDisabled: false,
                         onHighlight: onPlaceHighlight,
@@ -680,6 +683,45 @@ describe('LoadDataRow', () => {
         expect(onPlaceZoom).toHaveBeenCalled();
         expect(onPlaceHighlight).toHaveBeenCalled();
         expect(onPlaceInspect).toHaveBeenCalled();
+        expect(screen.getByText('label-heuristic • medium')).toBeInTheDocument();
+        expect(screen.getByText('Matched A-site label cues on chains: TA')).toBeInTheDocument();
+    });
+
+    it('renders translation component controls and calls handlers', () => {
+        const onComponentZoom = vi.fn();
+        const onComponentHighlight = vi.fn();
+        const onComponentInspect = vi.fn();
+        render(
+            <LoadDataRow
+                {...baseProps}
+                isLoaded={true}
+                translationComponentControls={[
+                    {
+                        id: 'trna-chains',
+                        label: 'tRNA chains',
+                        description: 'Transfer RNA chains bound in the ribosome.',
+                        chainIds: ['TA', 'TP'],
+                        onZoom: onComponentZoom,
+                        zoomDisabled: false,
+                        onHighlight: onComponentHighlight,
+                        highlightOn: false,
+                        highlightDisabled: false,
+                        onInspect: onComponentInspect,
+                        inspectOn: false,
+                        inspectDisabled: false,
+                    },
+                ]}
+            />
+        );
+
+        fireEvent.click(screen.getByText('Show Translation Components Controls'));
+        fireEvent.click(document.getElementById('test-viewer-a-translation-component-trna-chains-zoom-btn') as HTMLButtonElement);
+        fireEvent.click(document.getElementById('test-viewer-a-translation-component-trna-chains-highlight-btn') as HTMLButtonElement);
+        fireEvent.click(document.getElementById('test-viewer-a-translation-component-trna-chains-inspect-btn') as HTMLButtonElement);
+
+        expect(onComponentZoom).toHaveBeenCalled();
+        expect(onComponentHighlight).toHaveBeenCalled();
+        expect(onComponentInspect).toHaveBeenCalled();
     });
 
     it('renders long loaded filenames in the wrapping label element', () => {

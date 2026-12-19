@@ -6,7 +6,10 @@ A chronological version based list of changes.
 - Fix camera radius parity after realignment when the target viewer's maximum radius is smaller than the source viewer's radius.
 - Update alignment and highlight E2E tests for RNA-based initial alignment, multi-chain fitting, and explicit subunit selection.
 - Clarify TypeScript file extensions and session fidelity guidance in the Developer Guide.
-- Add Place Controls below Chain Controls with ribosome place inference for polypeptide exit tunnel, tRNA path, and A/P/E sites, including graceful unavailable-state messaging when structure annotations are insufficient.
+- Add Place Controls below Chain Controls with ribosome place inference for polypeptide exit tunnel, tRNA path, and A/P/E sites, including graceful unavailable-state messaging when structure annotations are insufficient. Surface per-place inference strategy, confidence and evidence in the UI for transparent interpretation.
+- Add geometric pocket-proxy visualization for exit-tunnel and tRNA-path places by selecting residue corridors near an inferred centerline, with automatic fallback to chain-level place selection when geometry cannot be derived.
+- Add `Translation Components Controls` (Select/Zoom/Highlight/Inspect), locate them directly above `Place Controls`, and infer tRNA/mRNA/nascent-peptide chains from labels.
+- Hide inferred `Polypeptide exit tunnel` and `tRNA path` place controls until a reference-based localization method is added, preventing low-confidence pathway visuals from being shown as definitive.
 - Add explicit `None` and `All` options to Subunit Controls. `None` disables subunit actions while `All` targets the full inferred ribosome set. When `Dim unselected` is enabled, subunit, chain and residue selections are all considered, and with no active selection the full structure is dimmed.
 
 ## [v0.31.0]

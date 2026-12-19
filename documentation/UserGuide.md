@@ -130,6 +130,18 @@ The UI layout is as follows:
             - Inspection details combine active selections from AlignedTo in the left viewer and Aligned in the right viewer. Mol* cannot show native inspection for both structures simultaneously in one viewer.
             - In inspection's ball-and-stick view, carbon atoms use the active dataset's chain or residue colour theme, for both the inspected selection and nearby surroundings. Other atoms keep their element colours (for example oxygen red and nitrogen blue), and interaction indicators keep their interaction-type colours. Changing or editing the active theme updates existing inspection views.
             - The Inspect button above the selections turns all selections with selected residues on, or turns them all off when all are on. Inspection state follows reordered selections and is restored when loading a saved session.
+      - `Translation Components Controls`
+        - Hidden by default.
+        - Located directly above `Place Controls`.
+        - Provides inferred structural-component controls for:
+          - `tRNA chains`
+          - `mRNA chain`
+          - `Nascent peptide chain`
+        - Each component row provides `Zoom` `Highlight` `Inspect`.
+      - `Place Controls`
+        - Hidden by default.
+        - Provides inferred ribosome places (for example A/P/E sites when labels are present).
+        - Exit-tunnel/tRNA-path place rows are hidden until a reference-based localization method is added.
       - `Chain Controls`
         - Hidden by default.
         - `Zoom` `Highlight` `Inspect`
@@ -208,6 +220,15 @@ The UI layout is as follows:
         - For subunit selection, zoom, highlight and inspection via:
           - `Select`
           - `Zoom` `Highlight` `Inspect`
+      - `Translation Components Controls`
+        - Hidden by default.
+        - Located directly above `Place Controls`.
+        - Provides inferred structural-component controls for `tRNA chains`, `mRNA chain`, and `Nascent peptide chain`.
+        - Each component row provides `Zoom` `Highlight` `Inspect`.
+      - `Place Controls`
+        - Hidden by default.
+        - Provides inferred ribosome places (for example A/P/E sites when labels are present).
+        - Exit-tunnel/tRNA-path place rows are hidden until a reference-based localization method is added.
       - `Chain Controls`
         - Hidden by default.
         - `Zoom` `Highlight` `Inspect`
@@ -286,6 +307,11 @@ The UI layout is as follows:
 |   Dim unselected             |   Dim unselected             |
 |  Subunit Controls            |  Subunit Controls            |
 |   Select                     |   Select                     |
+|   Zoom Highlight Inspect     |   Zoom Highlight Inspect     |
+|  Translation Components      |  Translation Components      |
+|   Controls                   |   Controls                   |
+|   Zoom Highlight Inspect     |   Zoom Highlight Inspect     |
+|  Place Controls              |  Place Controls              |
 |   Zoom Highlight Inspect     |   Zoom Highlight Inspect     |
 |  Chain Controls              |  Chain Controls              |
 |   Zoom Highlight Inspect     |   Zoom Highlight Inspect     |

@@ -10,7 +10,7 @@
  */
 import React from 'react';
 import LoadDataRow, { SelectZoomControls } from './LoadMolecule';
-import type { AdditionalResidueControls, PlaceControl } from './LoadMolecule';
+import type { AdditionalResidueControls, PlaceControl, TranslationComponentControl } from './LoadMolecule';
 import MoleculeUI from './Molecule';
 import RealignedMoleculeList from './RealignedMoleculeList';
 import MolstarContainer from './MolstarContainer';
@@ -120,6 +120,7 @@ export interface LoadDataRowPropsInput {
 	onMoveChainSelection?: (index: number, direction: -1 | 1) => void;
 	additionalResidueControls?: AdditionalResidueControls[];
 	placeControls?: PlaceControl[];
+	translationComponentControls?: TranslationComponentControl[];
 	chainZoomLabel: string;
 	chainZoomLabel2?: string;
 	chainZoomLabel3?: string;
@@ -317,6 +318,7 @@ export function getLoadDataRowProps({
 	onMoveChainSelection,
 	additionalResidueControls,
 	placeControls,
+	translationComponentControls,
 	chainZoomLabel,
 	chainZoomLabel2,
 	chainZoomLabel3,
@@ -629,6 +631,7 @@ export function getLoadDataRowProps({
 		onMoveChainSelection,
 		additionalResidueControls,
 		placeControls,
+		translationComponentControls,
 		chainZoomLabel,
 		chainZoomLabel2,
 		chainZoomLabel3,
@@ -1291,6 +1294,7 @@ const ViewerColumn: React.FC<ViewerColumnProps> = ({
 						   onMoveChainSelection={activeLoadProps.onMoveChainSelection}
 						   additionalResidueControls={activeLoadProps.additionalResidueControls}
 						   placeControls={activeLoadProps.placeControls}
+						   translationComponentControls={activeLoadProps.translationComponentControls}
 						   chainSelectDisabled={activeLoadProps.chainSelectDisabled}
 						   chainZoomLabel={activeLoadProps.chainZoomLabel}
 						   chainZoomLabel2={activeLoadProps.chainZoomLabel2}

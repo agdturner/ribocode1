@@ -466,7 +466,8 @@ export function createSubunitHighlightToggleHandler(
     sync: boolean = false,
     syncPluginRef?: React.RefObject<PluginUIContext | null>,
     syncStructureRef?: string | null,
-    syncChainIds?: string[]
+    syncChainIds?: string[],
+    mode: 'halo' | 'overlay' | 'hybrid' = 'overlay',
 ) {
     return {
         handleButtonClick: async () => {
@@ -494,7 +495,7 @@ export function createSubunitHighlightToggleHandler(
                 plugin,
                 structureRef,
                 chainIds,
-                'overlay',
+                mode,
                 syncPlugin,
                 syncStructureRef ?? undefined,
                 syncChainIds
@@ -762,6 +763,7 @@ export function makeSubunitHighlightToggleHandler({
     chainIds,
     isHighlighted,
     setIsHighlighted,
+    mode = 'overlay',
     sync,
     syncPluginRef,
     syncStructureRef,
@@ -772,6 +774,7 @@ export function makeSubunitHighlightToggleHandler({
     chainIds: string[],
     isHighlighted: boolean,
     setIsHighlighted: React.Dispatch<React.SetStateAction<boolean>>,
+    mode?: 'halo' | 'overlay' | 'hybrid',
     sync: boolean,
     syncPluginRef?: React.RefObject<PluginUIContext | null>,
     syncStructureRef?: string | null,
@@ -786,6 +789,7 @@ export function makeSubunitHighlightToggleHandler({
         sync,
         syncPluginRef,
         syncStructureRef,
-        syncChainIds
+        syncChainIds,
+        mode
     );
 }

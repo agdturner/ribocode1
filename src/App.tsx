@@ -40,7 +40,7 @@ import { useChainSelections } from './hooks/useChainSelections';
 import type { ChainInfo } from './hooks/useChainState';
 import type { ResidueInfo } from './hooks/useResidueState';
 import { getAtomDataFromStructureUnits, summarizeAtomCloud } from './utils/data';
-import { applyStructureDimOverlay, updateStructureDimTransparency, clearRibocodeHalo, clearStructureHighlightOverpaint, excludeRibocodeHalo, getChainLoci, getResiduesLoci, getStructureRepresentations, highlightLociOnChain, highlightLociOnResidues, highlightLociOnSubunit, isApplyingRibocodeSelection, restoreResidueLoci, serializeResidueLoci, withRibocodeSelection, type HighlightDisplayMode, type SerializableResidueLoci } from './utils/structure';
+import { applyStructureDimOverlay, updateStructureDimTransparency, clearRibocodeHalo, clearStructureHighlightOverpaint, excludeRibocodeHalo, focusLociOnResidueGroups, getChainLoci, getResiduesLoci, getStructureRepresentations, highlightLociOnChain, highlightLociOnResidueGroups, highlightLociOnResidues, highlightLociOnSubunit, inspectLociOnResidueGroups, isApplyingRibocodeSelection, restoreResidueLoci, serializeResidueLoci, unhighlightLociOnResidueGroups, unhighlightLociOnSubunit, withRibocodeSelection, type HighlightDisplayMode, type SerializableResidueLoci } from './utils/structure';
 import { parseDictionaryFileContent } from './utils/dictionary';
 import { useSubunitState } from './hooks/useSubunitState';
 import { allowedRepresentationTypes, AllowedRepresentationType } from './types/ribocode';
@@ -71,13 +71,15 @@ import { Structure, StructureElement, StructureProperties, Unit } from 'molstar/
 import { OrderedSet, SortedArray } from 'molstar/lib/mol-data/int';
 import { normalizeChainIdentifier, resolveChainIndices } from './utils/chain';
 import { getResidueInfo, residueSelectionId } from './utils/residue';
-import type { AdditionalResidueControls, PlaceControl } from './components/LoadMolecule';
+import type { AdditionalResidueControls, PlaceControl, TranslationComponentControl } from './components/LoadMolecule';
 import type { LoadedMolecule, ViewerKey, MoleculeMode } from './types/ribocode';
 import { A, B } from './constants/ribocode';
 import { makeFogSetters, makeClippingSetters, makeZoomHandler, makeChainHighlightToggleHandler, makeSubunitHighlightToggleHandler, makeChainInspectToggleHandler, makeSubunitInspectToggleHandler } from './utils/viewerHelpers';
 import { selectedAtomTypes } from './constants/ribocode';
 import { parseRpNameTableBySpecies } from './utils/rpNameTable';
 import { inferRibosomePlaces, type StructurePlaceDefinition } from './utils/placeControls';
+import { inferPlaceProxySelection, type PlaceProxySelection } from './utils/placeGeometry';
+import { inferTranslationComponents, type TranslationComponentDefinition } from './utils/translationComponents';
 import { fetchUniProtGeneNamesBatched, parseChainToMoleculeNameFromCifText, parseChainToUniProtFromCifText, UniProtGeneNameCache } from './utils/uniprot';
 import rpNameTableCsv from '../data/input/RP_name_table_uniprot.csv?raw';
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -4132,6 +4134,12 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [placeInspectOnAAligned, setPlaceInspectOnAAligned] = useState<Record<string, boolean>>({});
     const [placeInspectOnBAlignedTo, setPlaceInspectOnBAlignedTo] = useState<Record<string, boolean>>({});
     const [placeInspectOnBAligned, setPlaceInspectOnBAligned] = useState<Record<string, boolean>>({});
+    const [translationHighlightOnAlignedTo, setTranslationHighlightOnAlignedTo] = useState<Record<string, boolean>>({});
+    const [translationHighlightOnAligned, setTranslationHighlightOnAligned] = useState<Record<string, boolean>>({});
+    const [translationInspectOnAAlignedTo, setTranslationInspectOnAAlignedTo] = useState<Record<string, boolean>>({});
+    const [translationInspectOnAAligned, setTranslationInspectOnAAligned] = useState<Record<string, boolean>>({});
+    const [translationInspectOnBAlignedTo, setTranslationInspectOnBAlignedTo] = useState<Record<string, boolean>>({});
+    const [translationInspectOnBAligned, setTranslationInspectOnBAligned] = useState<Record<string, boolean>>({});
 
     useEffect(() => {
         if (!viewerAReady || clippingAInitializedRef.current) return;
@@ -5573,9 +5581,24 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             };
         });
     };
+    const resolvePlaceProxySelection = useCallback((
+        plugin: PluginUIContext | null,
+        structureRef: string | null,
+        place: StructurePlaceDefinition
+    ): PlaceProxySelection | null => {
+        if (!plugin || !structureRef || place.chainIds.length === 0) return null;
+        const structure = plugin.managers.structure.hierarchy.current.structures.find(
+            s => s.cell.transform.ref === structureRef
+        )?.cell.obj?.data;
+        if (!structure) return null;
+        const proxy = inferPlaceProxySelection(structure, place.id, place.chainIds);
+        return proxy?.residueGroups?.length ? proxy : null;
+    }, []);
+
     const makePlaceControls = (dataset: ColorThemeMode, viewer: 'A' | 'B'): PlaceControl[] => {
         const alignedTo = dataset === 'AlignedTo';
-        const places = alignedTo ? inferredPlacesAlignedTo : inferredPlacesAligned;
+        const places = (alignedTo ? inferredPlacesAlignedTo : inferredPlacesAligned)
+            .filter(place => place.id !== 'polypeptide-exit-tunnel' && place.id !== 'trna-path');
         const pluginRef = viewer === 'A' ? viewerA.ref : viewerB.ref;
         const otherPluginRef = viewer === 'A' ? viewerB.ref : viewerA.ref;
         const structureRef = alignedTo
@@ -5596,10 +5619,191 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             ? (viewer === 'A' ? setPlaceInspectOnAAlignedTo : setPlaceInspectOnBAlignedTo)
             : (viewer === 'A' ? setPlaceInspectOnAAligned : setPlaceInspectOnBAligned);
         return places.map(place => {
+            const plugin = pluginRef.current;
+            const syncPlugin = syncEnabled ? otherPluginRef.current : null;
             const chainIds = place.chainIds;
+            const proxySelection = resolvePlaceProxySelection(plugin, structureRef, place);
+            const syncProxySelection = resolvePlaceProxySelection(syncPlugin, otherStructureRef, place);
+            const residueGroups = proxySelection?.residueGroups ?? null;
+            const syncResidueGroups = syncProxySelection?.residueGroups ?? residueGroups;
             const hasPlace = chainIds.length > 0;
+            const hasProxyResidues = Boolean(residueGroups && residueGroups.length > 0);
             const highlightOn = visible ? Boolean(placeHighlightState[place.id]) : false;
             const inspectOn = visible ? Boolean(placeInspectState[place.id]) : false;
+            const zoom = {
+                handleButtonClick: () => {
+                    if (!plugin || !structureRef) return;
+                    if (hasProxyResidues && residueGroups) {
+                        focusLociOnResidueGroups(
+                            plugin,
+                            structureRef,
+                            residueGroups,
+                            syncPlugin ?? undefined,
+                            viewer === 'A' ? zoomExtraRadiusA : zoomExtraRadiusB,
+                            viewer === 'A' ? zoomMinRadiusA : zoomMinRadiusB,
+                            otherStructureRef ?? undefined,
+                            syncResidueGroups ?? residueGroups
+                        );
+                    } else {
+                        const fallbackZoom = makeZoomHandler({
+                            pluginRef,
+                            structureRef,
+                            property: 'subunit-test',
+                            chainId: chainIds[0] ?? '',
+                            chainIds,
+                            syncChainIds: chainIds,
+                            sync: syncEnabled,
+                            syncPluginRef: otherPluginRef,
+                            syncStructureRef: otherStructureRef,
+                            zoomExtraRadius: viewer === 'A' ? zoomExtraRadiusA : zoomExtraRadiusB,
+                            zoomMinRadius: viewer === 'A' ? zoomMinRadiusA : zoomMinRadiusB,
+                            onAfterZoom: () => syncClippingFromMolstarAfterZoom(viewer === 'A' ? A : B, syncEnabled),
+                        });
+                        fallbackZoom.handleButtonClick();
+                    }
+                    void syncClippingFromMolstarAfterZoom(viewer === 'A' ? A : B, syncEnabled);
+                }
+            };
+
+            const highlight = {
+                handleButtonClick: () => {
+                    if (!plugin || !structureRef || !hasPlace) return;
+                    const isHighlighted = Boolean(placeHighlightState[place.id]);
+                    if (isHighlighted) {
+                        if (hasProxyResidues && residueGroups) {
+                            unhighlightLociOnResidueGroups(
+                                plugin,
+                                structureRef,
+                                residueGroups,
+                                syncPlugin ?? undefined,
+                                otherStructureRef ?? undefined,
+                                syncResidueGroups ?? residueGroups
+                            );
+                        } else {
+                            unhighlightLociOnSubunit(
+                                plugin,
+                                structureRef,
+                                chainIds,
+                                syncPlugin ?? undefined,
+                                otherStructureRef ?? undefined,
+                                chainIds
+                            );
+                        }
+                        makePlaceStateSetter(setPlaceHighlightState, place.id)(false);
+                        return;
+                    }
+                    if (hasProxyResidues && residueGroups) {
+                        highlightLociOnResidueGroups(
+                            plugin,
+                            structureRef,
+                            residueGroups,
+                            selectionDisplayByMode[dataset].mode,
+                            syncPlugin ?? undefined,
+                            otherStructureRef ?? undefined,
+                            syncResidueGroups ?? residueGroups
+                        );
+                    } else {
+                        highlightLociOnSubunit(
+                            plugin,
+                            structureRef,
+                            chainIds,
+                            selectionDisplayByMode[dataset].mode,
+                            syncPlugin ?? undefined,
+                            otherStructureRef ?? undefined,
+                            chainIds
+                        );
+                    }
+                    makePlaceStateSetter(setPlaceHighlightState, place.id)(true);
+                }
+            };
+            const inspect = {
+                handleButtonClick: () => {
+                    if (!plugin || !structureRef || !hasPlace) return;
+                    const isInspecting = Boolean(placeInspectState[place.id]);
+                    if (isInspecting) {
+                        plugin.managers.structure.focus.clear();
+                        if (syncPlugin) syncPlugin.managers.structure.focus.clear();
+                        makePlaceStateSetter(setPlaceInspectState, place.id)(false);
+                        return;
+                    }
+                    if (hasProxyResidues && residueGroups) {
+                        inspectLociOnResidueGroups(
+                            plugin,
+                            structureRef,
+                            residueGroups,
+                            syncPlugin ?? undefined,
+                            otherStructureRef ?? undefined,
+                            syncResidueGroups ?? residueGroups
+                        );
+                    } else {
+                        const fallbackInspect = makeSubunitInspectToggleHandler({
+                            pluginRef,
+                            structureRef,
+                            chainIds,
+                            isInspecting,
+                            setIsInspecting: makePlaceStateSetter(setPlaceInspectState, place.id),
+                            sync: syncEnabled,
+                            syncPluginRef: otherPluginRef,
+                            syncStructureRef: otherStructureRef,
+                            syncChainIds: chainIds,
+                        });
+                        fallbackInspect.handleButtonClick();
+                        return;
+                    }
+                    makePlaceStateSetter(setPlaceInspectState, place.id)(true);
+                }
+            };
+            const unavailableReason = place.unavailableReason;
+            const evidence = proxySelection?.evidence ? [...place.evidence, proxySelection.evidence] : place.evidence;
+            return {
+                id: place.id,
+                label: place.label,
+                description: place.description,
+                chainIds,
+                strategy: place.strategy,
+                confidence: place.confidence,
+                evidence,
+                unavailableReason,
+                onZoom: zoom.handleButtonClick,
+                zoomDisabled: !visible || !hasPlace,
+                onHighlight: highlight.handleButtonClick,
+                highlightOn,
+                highlightDisabled: !visible || (!hasPlace && !highlightOn),
+                onInspect: inspect.handleButtonClick,
+                inspectOn,
+                inspectDisabled: !visible || (!hasPlace && !inspectOn),
+            };
+        });
+    };
+
+    const makeTranslationComponentControls = (dataset: ColorThemeMode, viewer: 'A' | 'B'): TranslationComponentControl[] => {
+        const alignedTo = dataset === 'AlignedTo';
+        const components = alignedTo ? inferredTranslationComponentsAlignedTo : inferredTranslationComponentsAligned;
+        const pluginRef = viewer === 'A' ? viewerA.ref : viewerB.ref;
+        const otherPluginRef = viewer === 'A' ? viewerB.ref : viewerA.ref;
+        const structureRef = alignedTo
+            ? (viewer === 'A' ? structureRefAAlignedTo : structureRefBAlignedTo)
+            : (viewer === 'A' ? structureRefAAligned : structureRefBAligned);
+        const otherStructureRef = alignedTo
+            ? (viewer === 'A' ? structureRefBAlignedTo : structureRefAAlignedTo)
+            : (viewer === 'A' ? structureRefBAligned : structureRefAAligned);
+        const visible = alignedTo
+            ? (viewer === 'A' ? viewerA.isMoleculeAlignedToVisible : viewerB.isMoleculeAlignedToVisible)
+            : (viewer === 'A' ? viewerA.isMoleculeAlignedVisible : viewerB.isMoleculeAlignedVisible);
+        const componentHighlightState = alignedTo ? translationHighlightOnAlignedTo : translationHighlightOnAligned;
+        const setComponentHighlightState = alignedTo ? setTranslationHighlightOnAlignedTo : setTranslationHighlightOnAligned;
+        const componentInspectState = alignedTo
+            ? (viewer === 'A' ? translationInspectOnAAlignedTo : translationInspectOnBAlignedTo)
+            : (viewer === 'A' ? translationInspectOnAAligned : translationInspectOnBAligned);
+        const setComponentInspectState = alignedTo
+            ? (viewer === 'A' ? setTranslationInspectOnAAlignedTo : setTranslationInspectOnBAlignedTo)
+            : (viewer === 'A' ? setTranslationInspectOnAAligned : setTranslationInspectOnBAligned);
+
+        return components.map(component => {
+            const chainIds = component.chainIds;
+            const hasComponent = chainIds.length > 0;
+            const highlightOn = visible ? Boolean(componentHighlightState[component.id]) : false;
+            const inspectOn = visible ? Boolean(componentInspectState[component.id]) : false;
             const zoom = makeZoomHandler({
                 pluginRef,
                 structureRef,
@@ -5618,8 +5822,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 pluginRef,
                 structureRef,
                 chainIds,
-                isHighlighted: Boolean(placeHighlightState[place.id]),
-                setIsHighlighted: makePlaceStateSetter(setPlaceHighlightState, place.id),
+                isHighlighted: Boolean(componentHighlightState[component.id]),
+                setIsHighlighted: makePlaceStateSetter(setComponentHighlightState, component.id),
+                mode: selectionDisplayByMode[dataset].mode,
                 sync: syncEnabled,
                 syncPluginRef: otherPluginRef,
                 syncStructureRef: otherStructureRef,
@@ -5629,28 +5834,27 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 pluginRef,
                 structureRef,
                 chainIds,
-                isInspecting: Boolean(placeInspectState[place.id]),
-                setIsInspecting: makePlaceStateSetter(setPlaceInspectState, place.id),
+                isInspecting: Boolean(componentInspectState[component.id]),
+                setIsInspecting: makePlaceStateSetter(setComponentInspectState, component.id),
                 sync: syncEnabled,
                 syncPluginRef: otherPluginRef,
                 syncStructureRef: otherStructureRef,
                 syncChainIds: chainIds,
             });
-            const unavailableReason = place.unavailableReason;
             return {
-                id: place.id,
-                label: place.label,
-                description: place.description,
+                id: component.id,
+                label: component.label,
+                description: component.description,
                 chainIds,
-                unavailableReason,
+                unavailableReason: component.unavailableReason,
                 onZoom: zoom.handleButtonClick,
-                zoomDisabled: !visible || !hasPlace,
+                zoomDisabled: !visible || !hasComponent,
                 onHighlight: highlight.handleButtonClick,
                 highlightOn,
-                highlightDisabled: !visible || (!hasPlace && !highlightOn),
+                highlightDisabled: !visible || (!hasComponent && !highlightOn),
                 onInspect: inspect.handleButtonClick,
                 inspectOn,
-                inspectDisabled: !visible || (!hasPlace && !inspectOn),
+                inspectDisabled: !visible || (!hasComponent && !inspectOn),
             };
         });
     };
@@ -5727,11 +5931,27 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         ),
         [chainInfoAligned.chainLabels, subunitToChainIdsAligned]
     );
+    const inferredTranslationComponentsAlignedTo = useMemo(
+        () => inferTranslationComponents(chainInfoAlignedTo.chainLabels),
+        [chainInfoAlignedTo.chainLabels]
+    );
+    const inferredTranslationComponentsAligned = useMemo(
+        () => inferTranslationComponents(chainInfoAligned.chainLabels),
+        [chainInfoAligned.chainLabels]
+    );
     const filterPlaceState = useCallback((state: Record<string, boolean>, places: StructurePlaceDefinition[]) => {
         const allowed = new Set(places.map(place => place.id));
         const next: Record<string, boolean> = {};
         for (const [id, on] of Object.entries(state)) {
-            if (allowed.has(id)) next[id] = on;
+            if (allowed.has(id as StructurePlaceDefinition['id'])) next[id] = on;
+        }
+        return next;
+    }, []);
+    const filterTranslationState = useCallback((state: Record<string, boolean>, components: TranslationComponentDefinition[]) => {
+        const allowed = new Set(components.map(component => component.id));
+        const next: Record<string, boolean> = {};
+        for (const [id, on] of Object.entries(state)) {
+            if (allowed.has(id as TranslationComponentDefinition['id'])) next[id] = on;
         }
         return next;
     }, []);
@@ -5747,6 +5967,18 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         setPlaceInspectOnAAligned(prev => filterPlaceState(prev, inferredPlacesAligned));
         setPlaceInspectOnBAligned(prev => filterPlaceState(prev, inferredPlacesAligned));
     }, [filterPlaceState, inferredPlacesAligned]);
+
+    useEffect(() => {
+        setTranslationHighlightOnAlignedTo(prev => filterTranslationState(prev, inferredTranslationComponentsAlignedTo));
+        setTranslationInspectOnAAlignedTo(prev => filterTranslationState(prev, inferredTranslationComponentsAlignedTo));
+        setTranslationInspectOnBAlignedTo(prev => filterTranslationState(prev, inferredTranslationComponentsAlignedTo));
+    }, [filterTranslationState, inferredTranslationComponentsAlignedTo]);
+
+    useEffect(() => {
+        setTranslationHighlightOnAligned(prev => filterTranslationState(prev, inferredTranslationComponentsAligned));
+        setTranslationInspectOnAAligned(prev => filterTranslationState(prev, inferredTranslationComponentsAligned));
+        setTranslationInspectOnBAligned(prev => filterTranslationState(prev, inferredTranslationComponentsAligned));
+    }, [filterTranslationState, inferredTranslationComponentsAligned]);
 
     const makePlaceStateSetter = useCallback((
         setState: React.Dispatch<React.SetStateAction<Record<string, boolean>>>,
@@ -5826,6 +6058,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         chainIds: selectedSubunitChainIdsAlignedTo,
         isHighlighted: subunitHighlightOnAlignedTo,
         setIsHighlighted: setSubunitHighlightOnAlignedTo,
+        mode: selectionDisplayByMode.AlignedTo.mode,
         sync: syncEnabled,
         syncPluginRef: viewerB.ref,
         syncStructureRef: structureRefBAlignedTo,
@@ -5837,6 +6070,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         chainIds: selectedSubunitChainIdsAligned,
         isHighlighted: subunitHighlightOnAligned,
         setIsHighlighted: setSubunitHighlightOnAligned,
+        mode: selectionDisplayByMode.Aligned.mode,
         sync: syncEnabled,
         syncPluginRef: viewerB.ref,
         syncStructureRef: structureRefBAligned,
@@ -5848,6 +6082,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         chainIds: selectedSubunitChainIdsAlignedTo,
         isHighlighted: subunitHighlightOnAlignedTo,
         setIsHighlighted: setSubunitHighlightOnAlignedTo,
+        mode: selectionDisplayByMode.AlignedTo.mode,
         sync: syncEnabled,
         syncPluginRef: viewerA.ref,
         syncStructureRef: structureRefAAlignedTo,
@@ -5859,6 +6094,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         chainIds: selectedSubunitChainIdsAligned,
         isHighlighted: subunitHighlightOnAligned,
         setIsHighlighted: setSubunitHighlightOnAligned,
+        mode: selectionDisplayByMode.Aligned.mode,
         sync: syncEnabled,
         syncPluginRef: viewerA.ref,
         syncStructureRef: structureRefAAligned,
@@ -5877,8 +6113,19 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             chainOn: boolean;
             residueOn: boolean;
             subunitOn: boolean;
+            placeHighlights?: StructurePlaceDefinition[];
+            translationComponentHighlights?: TranslationComponentDefinition[];
             displaySettings: SelectionDisplaySettings;
         };
+
+        const highlightedPlacesAlignedTo = inferredPlacesAlignedTo
+            .filter(place => Boolean(placeHighlightOnAlignedTo[place.id]));
+        const highlightedPlacesAligned = inferredPlacesAligned
+            .filter(place => Boolean(placeHighlightOnAligned[place.id]));
+        const highlightedTranslationComponentsAlignedTo = inferredTranslationComponentsAlignedTo
+            .filter(component => Boolean(translationHighlightOnAlignedTo[component.id]));
+        const highlightedTranslationComponentsAligned = inferredTranslationComponentsAligned
+            .filter(component => Boolean(translationHighlightOnAligned[component.id]));
 
         const applyHighlightsForPlugin = (
             plugin: PluginUIContext | null,
@@ -5926,6 +6173,27 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     highlightLociOnSubunit(plugin, config.structureRef, uniqueSubunitChainIds, config.displaySettings.mode);
                 }
 
+                for (const place of config.placeHighlights ?? []) {
+                    const uniqueGroup = Array.from(new Set(place.chainIds.filter(Boolean)));
+                    if (uniqueGroup.length === 0) continue;
+                    const proxySelection = resolvePlaceProxySelection(plugin, config.structureRef, place);
+                    if (proxySelection?.residueGroups?.length) {
+                        highlightLociOnResidueGroups(
+                            plugin,
+                            config.structureRef,
+                            proxySelection.residueGroups,
+                            config.displaySettings.mode
+                        );
+                        continue;
+                    }
+                    highlightLociOnSubunit(plugin, config.structureRef, uniqueGroup, config.displaySettings.mode);
+                }
+                for (const component of config.translationComponentHighlights ?? []) {
+                    const uniqueGroup = Array.from(new Set(component.chainIds.filter(Boolean)));
+                    if (uniqueGroup.length === 0) continue;
+                    highlightLociOnSubunit(plugin, config.structureRef, uniqueGroup, config.displaySettings.mode);
+                }
+
                 if (config.chainOn && config.chainId) {
                     highlightLociOnChain(plugin, config.structureRef, config.chainId, config.displaySettings.mode);
                 }
@@ -5955,6 +6223,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 chainOn: chainHighlightOnAlignedTo,
                 residueOn: Boolean(alignedToSelections.slots[0].highlightOn),
                 subunitOn: subunitHighlightOnAlignedTo,
+                placeHighlights: highlightedPlacesAlignedTo,
+                translationComponentHighlights: highlightedTranslationComponentsAlignedTo,
                 displaySettings: selectionDisplayByMode.AlignedTo,
             },
             {
@@ -5981,6 +6251,8 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 chainOn: chainHighlightOnAligned,
                 residueOn: Boolean(alignedSelections.slots[0].highlightOn),
                 subunitOn: subunitHighlightOnAligned,
+                placeHighlights: highlightedPlacesAligned,
+                translationComponentHighlights: highlightedTranslationComponentsAligned,
                 displaySettings: selectionDisplayByMode.Aligned,
             },
             {
@@ -6061,8 +6333,16 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
         residueHighlightOnAligned,
         subunitHighlightOnAlignedTo,
         subunitHighlightOnAligned,
+        placeHighlightOnAlignedTo,
+        placeHighlightOnAligned,
+        translationHighlightOnAlignedTo,
+        translationHighlightOnAligned,
         colorModeByMode,
         selectionDisplayByMode,
+        inferredPlacesAlignedTo,
+        inferredPlacesAligned,
+        inferredTranslationComponentsAlignedTo,
+        inferredTranslationComponentsAligned,
         selectedChainIdAlignedTo,
         selectedChainIdAlignedTo2,
         selectedChainIdAlignedTo3,
@@ -9089,6 +9369,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('AlignedTo', index, direction),
                                     additionalResidueControls: makeAdditionalResidueControls('AlignedTo', 'A'),
                                     placeControls: makePlaceControls('AlignedTo', 'A'),
+                                    translationComponentControls: makeTranslationComponentControls('AlignedTo', 'A'),
                                     chainZoomLabel: selectedChainIdAlignedTo && chainInfoAlignedTo.chainLabels.has(selectedChainIdAlignedTo)
                                         ? chainInfoAlignedTo.chainLabels.get(selectedChainIdAlignedTo) ?? ''
                                         : '',
@@ -9280,6 +9561,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('Aligned', index, direction),
                                     additionalResidueControls: makeAdditionalResidueControls('Aligned', 'A'),
                                     placeControls: makePlaceControls('Aligned', 'A'),
+                                    translationComponentControls: makeTranslationComponentControls('Aligned', 'A'),
                                     chainZoomLabel: selectedChainIdAligned && chainInfoAligned.chainLabels.has(selectedChainIdAligned)
                                         ? chainInfoAligned.chainLabels.get(selectedChainIdAligned) ?? ''
                                         : '',
@@ -9577,6 +9859,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('AlignedTo', index, direction),
                                     additionalResidueControls: makeAdditionalResidueControls('AlignedTo', 'B'),
                                     placeControls: makePlaceControls('AlignedTo', 'B'),
+                                    translationComponentControls: makeTranslationComponentControls('AlignedTo', 'B'),
                                     chainZoomLabel: selectedChainIdAlignedTo && chainInfoAlignedTo.chainLabels.has(selectedChainIdAlignedTo)
                                         ? chainInfoAlignedTo.chainLabels.get(selectedChainIdAlignedTo) ?? ''
                                         : '',
@@ -9768,6 +10051,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                                     onMoveChainSelection: (index: number, direction: -1 | 1) => moveChainSelection('Aligned', index, direction),
                                     additionalResidueControls: makeAdditionalResidueControls('Aligned', 'B'),
                                     placeControls: makePlaceControls('Aligned', 'B'),
+                                    translationComponentControls: makeTranslationComponentControls('Aligned', 'B'),
                                     chainZoomLabel: selectedChainIdAligned && chainInfoAligned.chainLabels.has(selectedChainIdAligned)
                                         ? chainInfoAligned.chainLabels.get(selectedChainIdAligned) ?? ''
                                         : '',

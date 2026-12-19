@@ -229,6 +229,13 @@ This section defines expected behavior for loading, applying, saving, and testin
 - High-level wiring and state orchestration: `src/App.tsx`.
 - Representation UI controls: `src/components/Molecule.tsx`.
 - Column composition and role wiring: `src/components/ViewerColumn.tsx`.
+- Select/zoom control rendering (including `Translation Components Controls` and `Place Controls`): `src/components/LoadMolecule.tsx`.
+
+### Select and Zoom controls notes
+
+- Keep section naming consistent with other collapsible controls (`<Name> Controls`).
+- `Translation Components Controls` should be located directly above `Place Controls` in the UI for discoverability.
+- Inferred place evidence should avoid duplicating the same text in both evidence bullets and unavailable-reason text.
 
 ### Theme controls model
 
