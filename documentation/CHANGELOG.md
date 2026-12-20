@@ -3,6 +3,8 @@ A chronological version based list of changes.
 
 ## [Unreleased]
 
+- Add experimental residue inspection visits during movie fly-alongs, with individual and residue-type selection per dataset and stop. Reliably corresponding selected residues are visited together; unmatched residues are visited separately. Each close-up adds eight seconds.
+- Use guarded protein sequence correspondence for movie inspection pairs when insertion codes are unknown, while leaving ambiguous identifiers unmatched.
 - Fix camera radius parity after realignment when the target viewer's maximum radius is smaller than the source viewer's radius.
 - Update alignment and highlight E2E tests for RNA-based initial alignment, multi-chain fitting, and explicit subunit selection.
 - Clarify TypeScript file extensions and session fidelity guidance in the Developer Guide.

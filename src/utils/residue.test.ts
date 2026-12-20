@@ -9,7 +9,26 @@
  * @see https://github.com/ribocode-slola/ribocode1
  */
 import { vi } from 'vitest';
-import { getResidueInfo } from './residue';
+import { getResidueInfo, residueTypeBuckets, type ResidueLabelInfo } from './residue';
+
+describe('residue type grouping', () => {
+    it('sorts types and preserves the supplied order and insertion codes within each type', () => {
+        const info = (id: string, compId: string): ResidueLabelInfo => ({
+            id, compId, name: id, seqNumber: 1, insCode: '',
+        });
+        const labels = new Map([
+            ['1', info('1', ' gly ')],
+            ['2:A', info('2:A', 'ALA')],
+            ['2:B', info('2:B', 'GLY')],
+            ['3', info('3', '')],
+        ]);
+        expect(residueTypeBuckets(['2:B', '2:A', '1', '3', 'missing'], labels)).toEqual([
+            { type: '?', residueIds: ['3', 'missing'], count: 2 },
+            { type: 'ALA', residueIds: ['2:A'], count: 1 },
+            { type: 'GLY', residueIds: ['2:B', '1'], count: 2 },
+        ]);
+    });
+});
 
 describe('getResidueInfo', () => {
     let originalWarn: any;

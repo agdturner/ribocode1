@@ -22,6 +22,28 @@ export interface ResidueLabelInfo {
     insCode: string; // insertion code, if any
 }
 
+export interface ResidueTypeBucket {
+    type: string;
+    residueIds: string[];
+    count: number;
+}
+
+/** Group an ordered residue selection by component type, retaining the supplied residue order. */
+export function residueTypeBuckets(
+    orderedResidueIds: string[], residueLabels: ReadonlyMap<string, ResidueLabelInfo>,
+): ResidueTypeBucket[] {
+    const buckets = new Map<string, string[]>();
+    for (const id of orderedResidueIds) {
+        const type = String(residueLabels.get(id)?.compId || '?').trim().toUpperCase() || '?';
+        const ids = buckets.get(type) ?? [];
+        ids.push(id);
+        buckets.set(type, ids);
+    }
+    return [...buckets.entries()]
+        .map(([type, residueIds]) => ({ type, residueIds, count: residueIds.length }))
+        .sort((a, b) => a.type.localeCompare(b.type));
+}
+
 export function residueSelectionId(authSeqId: string | number, insertionCode: string): string {
     const code = insertionCode === '.' || insertionCode === '?' ? '' : insertionCode;
     return code ? `${authSeqId}:${code}` : String(authSeqId);

@@ -9,6 +9,7 @@ import { extractMovieResidueAtoms, fitSelectedMovieResidues, interpolateMovieTra
 import { orbitSnapshot, type OrbitAxis } from './comparisonMovie';
 import { buildFlyAxis, flyAxisLabel, flyAxisPoint, flySnapshot, MIN_ELONGATION, type FlyAxis } from './comparisonFlyPath';
 import type { ChainSelection } from '../hooks/useChainSelections';
+import type { InspectionVisit } from './movieInspectionItinerary';
 
 /** A motion made at a tour stop: a full orbit, or a flight along the long axis of its selected residues. */
 export type TourMotion = OrbitAxis | 'fly';
@@ -20,6 +21,7 @@ export const DEFAULT_TOUR_STOP_SECONDS = 48;
 export const TOUR_PAUSE_SECONDS = 8;
 /** Time to return to the initial alignment and full-extent view after the last stop. */
 export const TOUR_RESTORE_SECONDS = 4;
+export const TOUR_INSPECTION_SECONDS = 8;
 
 export interface TourStopPlan {
     motions: TourMotion[];
@@ -81,6 +83,12 @@ interface TourStop {
     /** Set when a selection has no clear long axis, so it cannot be flown along. */
     flyFallback?: string;
     report: string;
+    inspections?: Array<{
+        visit: number;
+        fraction: number;
+        focus: [Camera.Snapshot | undefined, Camera.Snapshot | undefined];
+        label: [string, string];
+    }>;
 }
 
 interface SavedRepresentation {
@@ -112,6 +120,38 @@ function focusSnapshot(viewer: PluginUIContext, points: Vec3[], initial: Camera.
     return Camera.copySnapshot(Camera.createDefaultSnapshot(), {
         ...initial, ...viewer.canvas3d.camera.getFocus(center, radius, initial.up,
             Vec3.sub(Vec3(), initial.target, initial.position), initial),
+    });
+}
+
+export function prepareTourInspection(
+    viewers: [PluginUIContext, PluginUIContext], refs: [[string, string], [string, string]],
+    tour: PreparedTour, stopIndex: number, input: TourStopInput, visit: InspectionVisit, visitIndex: number,
+): void {
+    const stop = tour.stops[stopIndex];
+    if (!stop) throw new Error('Choose a movie stop for inspection.');
+    if (stop.flyFallback) throw new Error(`This stop cannot fly along its axis: ${stop.flyFallback}.`);
+    const selections = [input.reference, input.moving];
+    const residueIds = [visit.reference, visit.moving];
+    const positions = viewers.map((viewer, i) => {
+        if (!residueIds[i]) return [];
+        const entry = structureEntry(viewer, refs[i][i]);
+        const structure = entry.transform?.cell.obj?.data ?? entry.cell.obj!.data;
+        const atoms = extractMovieResidueAtoms(structure, selections[i].chainId, [residueIds[i]!]).atoms;
+        return atoms.map(atom => i === 1 ? Vec3.transformMat4(Vec3(), atom.position, stop.transforms[i]) : atom.position);
+    });
+    if (!positions.flat().length) throw new Error('An inspection visit needs at least one residue.');
+    const midpoint = positions.flat().reduce((sum, point) => Vec3.add(sum, sum, point), Vec3.zero());
+    Vec3.scale(midpoint, midpoint, 1 / positions.flat().length);
+    const track = stop.tracks[0];
+    const axis = Vec3.sub(Vec3(), track.end, track.start);
+    const fraction = Math.max(0, Math.min(1, Vec3.dot(Vec3.sub(Vec3(), midpoint, track.start), axis) / Vec3.squaredMagnitude(axis)));
+    (stop.inspections ??= []).push({
+        visit: visitIndex, fraction,
+        focus: viewers.map((viewer, i) => positions[i].length ? focusSnapshot(viewer, positions[i], stop.flyStart[i]) : undefined) as [Camera.Snapshot | undefined, Camera.Snapshot | undefined],
+        label: [
+            visit.reference ? `${input.reference.chainId} ${visit.reference}` : 'No matched AlignedTo residue',
+            visit.moving ? `${input.moving.chainId} ${visit.moving}` : 'No matched Aligned residue',
+        ],
     });
 }
 
@@ -265,7 +305,7 @@ function flyCamera(start: Camera.Snapshot, track: FlyAxis, phase: number): { cam
     return { camera: flySnapshot(orbitSnapshot(atEnd, 'horizontal', 0.5), flyAxisPoint(track, fraction)), fraction, leg: 'back' };
 }
 
-type SegmentKind = 'realign' | 'zoom-in' | 'move' | TourMotion | 'pause' | 'zoom-out' | 'restore';
+type SegmentKind = 'realign' | 'zoom-in' | 'move' | TourMotion | 'pause' | 'zoom-out' | 'restore' | 'inspect-in' | 'inspect' | 'inspect-out';
 
 interface TourSegment {
     kind: SegmentKind;
@@ -273,6 +313,9 @@ interface TourSegment {
     stop: number;
     start: number;
     end: number;
+    flyFrom?: number;
+    flyTo?: number;
+    visit?: number;
 }
 
 export interface TourTimeline {
@@ -287,6 +330,7 @@ export interface TourTimeline {
 /** Segment lengths in units: realign, zoom in, each motion (with a move between differently framed motions), zoom out. */
 const SEGMENT_UNITS: Record<SegmentKind, number> = {
     realign: 1, 'zoom-in': 1, move: 1, horizontal: 3, vertical: 3, fly: 3, pause: 1, 'zoom-out': 1, restore: 1,
+    'inspect-in': 1, inspect: 1, 'inspect-out': 1,
 };
 
 export function buildTourTimeline(tour: Pick<PreparedTour, 'stops'>, plans: TourStopPlan[]): TourTimeline {
@@ -317,8 +361,30 @@ export function buildTourTimeline(tour: Pick<PreparedTour, 'stops'>, plans: Tour
         const seconds = tourStopSeconds(plan);
         const unit = seconds / kinds.reduce((total, kind) => total + SEGMENT_UNITS[kind], 0);
         for (const kind of kinds) {
-            segments.push({ kind, stop: index, start: time, end: time + SEGMENT_UNITS[kind] * unit });
-            time += SEGMENT_UNITS[kind] * unit;
+            const duration = SEGMENT_UNITS[kind] * unit;
+            if (kind === 'fly' && stop.inspections?.length) {
+                let previous = 0;
+                for (const inspection of [...stop.inspections].sort((a, b) => a.fraction - b.fraction || a.visit - b.visit)) {
+                    let low = 0, high = 1;
+                    for (let n = 0; n < 30; n++) {
+                        const mid = (low + high) / 2;
+                        if (ease(mid) < inspection.fraction) low = mid; else high = mid;
+                    }
+                    const at = ((low + high) / 2) * OUTBOUND;
+                    if (at > previous) segments.push({ kind, stop: index, start: time, end: time + duration * (at - previous), flyFrom: previous, flyTo: at });
+                    time += duration * (at - previous);
+                    for (const [part, length] of [['inspect-in', 2], ['inspect', 4], ['inspect-out', 2]] as const) {
+                        segments.push({ kind: part, stop: index, visit: inspection.visit, start: time, end: time + length, flyFrom: at });
+                        time += length;
+                    }
+                    previous = at;
+                }
+                segments.push({ kind, stop: index, start: time, end: time + duration * (1 - previous), flyFrom: previous, flyTo: 1 });
+                time += duration * (1 - previous);
+            } else {
+                segments.push({ kind, stop: index, start: time, end: time + duration });
+                time += duration;
+            }
         }
     });
     segments.push({ kind: 'restore', stop: -1, start: time, end: time + TOUR_RESTORE_SECONDS });
@@ -337,7 +403,19 @@ function motionEnd(stop: TourStop, motion: SegmentKind | undefined, i: number): 
 const STAGE_LABELS: Partial<Record<SegmentKind, string>> = {
     realign: 'Realigning', 'zoom-in': 'Zooming in', move: 'Moving', horizontal: 'Orbiting horizontally',
     vertical: 'Orbiting vertically', pause: 'Paused', 'zoom-out': 'Zooming out',
+    'inspect-in': 'Zooming to inspection', inspect: 'Inspecting', 'inspect-out': 'Leaving inspection',
 };
+
+export function tourInspectionVisit(timeline: TourTimeline, phase: number): { stop: number; visit: number } | undefined {
+    const time = Math.max(0, Math.min(1, phase)) * timeline.seconds;
+    const segment = timeline.segments.find(entry => time < entry.end);
+    return segment && (segment.kind === 'inspect-in' || segment.kind === 'inspect' || segment.kind === 'inspect-out')
+        ? { stop: segment.stop, visit: segment.visit! } : undefined;
+}
+
+export function tourInspectionFrame(timeline: TourTimeline, phase: number): boolean {
+    return tourInspectionVisit(timeline, phase) !== undefined;
+}
 
 /** Moves both viewers to a point in the tour; returns the status label for each viewer. */
 export function applyComparisonTour(viewers: [PluginUIContext, PluginUIContext], tour: PreparedTour, timeline: TourTimeline, phase: number): [string, string] {
@@ -381,10 +459,23 @@ export function applyComparisonTour(viewers: [PluginUIContext, PluginUIContext],
                 break;
             }
             case 'fly': {
-                const sample = flyCamera(stop.flyStart[i], stop.tracks[i], progress);
+                const sample = flyCamera(stop.flyStart[i], stop.tracks[i],
+                    (segment.flyFrom ?? 0) + progress * ((segment.flyTo ?? 1) - (segment.flyFrom ?? 0)));
                 camera = sample.camera;
                 flyLabels[i] = flyAxisLabel(stop.tracks[i], sample.fraction);
                 leg = sample.leg;
+                break;
+            }
+            case 'inspect-in':
+            case 'inspect':
+            case 'inspect-out': {
+                const inspection = stop.inspections?.find(entry => entry.visit === segment.visit);
+                if (!inspection) throw new Error('Movie inspection is unavailable.');
+                const trackView = flyCamera(stop.flyStart[i], stop.tracks[i], segment.flyFrom!).camera;
+                const closeUp = inspection.focus[i] ?? trackView;
+                camera = segment.kind === 'inspect' ? closeUp
+                    : segment.kind === 'inspect-in' ? lerpSnapshot(trackView, closeUp, ease(progress))
+                        : lerpSnapshot(closeUp, trackView, ease(progress));
                 break;
             }
             case 'zoom-out': camera = lerpSnapshot(motionEnd(stop, motions[motions.length - 1], i), tour.full[i], ease(progress)); break;
@@ -396,6 +487,11 @@ export function applyComparisonTour(viewers: [PluginUIContext, PluginUIContext],
     if (segment.kind === 'fly') {
         if (leg === 'turn') return [flyLabels[0], `Turning: ${flyLabels[1]}`];
         return [flyLabels[0], `Tracking: ${flyLabels[1]}${leg === 'back' ? ' (return)' : ''}`];
+    }
+    if (segment.kind === 'inspect-in' || segment.kind === 'inspect' || segment.kind === 'inspect-out') {
+        const inspection = stop.inspections?.find(entry => entry.visit === segment.visit);
+        if (!inspection) throw new Error('Movie inspection is unavailable.');
+        return [inspection.label[0], `${STAGE_LABELS[segment.kind]}: ${inspection.label[1]}`];
     }
     return [stop.label[0], `${STAGE_LABELS[segment.kind]}: ${stop.label[1]}`];
 }

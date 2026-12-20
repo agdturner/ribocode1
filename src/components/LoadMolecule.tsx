@@ -18,7 +18,7 @@ import ChainSelectionTable from './ChainSelectionTable';
 import ResidueSelectButton from './buttons/select/Residue';
 import SubunitSelectButton from './buttons/select/Subunit';
 import { allowedRepresentationTypes, AllowedRepresentationType } from '../types/ribocode';
-import { ResidueLabelInfo } from '../utils/residue';
+import { residueTypeBuckets as groupResidueTypes, type ResidueLabelInfo } from '../utils/residue';
 
 export interface AdditionalResidueControls {
     residueInfo: { residueLabels: Map<string, ResidueLabelInfo>; residueToAtomIds: Record<string, string[]> };
@@ -1030,18 +1030,9 @@ interface LoadDataRowProps {
             );
             return orderedEntries.map(([residueId]) => residueId);
         }, [residueInfo3]);
-        const residueTypeBuckets = React.useMemo(() => {
-            const buckets = new Map<string, string[]>();
-            for (const residueId of orderedResidueIds) {
-                const info = residueInfo.residueLabels.get(residueId);
-                const key = String(info?.compId || '?').trim().toUpperCase() || '?';
-                if (!buckets.has(key)) buckets.set(key, []);
-                buckets.get(key)!.push(residueId);
-            }
-            return Array.from(buckets.entries())
-                .map(([type, residueIds]) => ({ type, residueIds, count: residueIds.length }))
-                .sort((a, b) => a.type.localeCompare(b.type));
-        }, [orderedResidueIds, residueInfo.residueLabels]);
+        const residueTypeBuckets = React.useMemo(
+            () => groupResidueTypes(orderedResidueIds, residueInfo.residueLabels),
+            [orderedResidueIds, residueInfo.residueLabels]);
         const allResidueTypeCounts = React.useMemo(() => {
             const counts = new Map<string, number>();
             const addFrom = (info?: { residueLabels: Map<string, ResidueLabelInfo> }) => {
@@ -1060,30 +1051,12 @@ interface LoadDataRowProps {
         const residueTypeBuckets2 = React.useMemo(() => {
             const residueLabels = residueInfo2?.residueLabels;
             if (!residueLabels) return [] as Array<{ type: string; residueIds: string[]; count: number }>;
-            const buckets = new Map<string, string[]>();
-            for (const residueId of orderedResidueIds2) {
-                const info = residueLabels.get(residueId);
-                const key = String(info?.compId || '?').trim().toUpperCase() || '?';
-                if (!buckets.has(key)) buckets.set(key, []);
-                buckets.get(key)!.push(residueId);
-            }
-            return Array.from(buckets.entries())
-                .map(([type, residueIds]) => ({ type, residueIds, count: residueIds.length }))
-                .sort((a, b) => a.type.localeCompare(b.type));
+            return groupResidueTypes(orderedResidueIds2, residueLabels);
         }, [orderedResidueIds2, residueInfo2]);
         const residueTypeBuckets3 = React.useMemo(() => {
             const residueLabels = residueInfo3?.residueLabels;
             if (!residueLabels) return [] as Array<{ type: string; residueIds: string[]; count: number }>;
-            const buckets = new Map<string, string[]>();
-            for (const residueId of orderedResidueIds3) {
-                const info = residueLabels.get(residueId);
-                const key = String(info?.compId || '?').trim().toUpperCase() || '?';
-                if (!buckets.has(key)) buckets.set(key, []);
-                buckets.get(key)!.push(residueId);
-            }
-            return Array.from(buckets.entries())
-                .map(([type, residueIds]) => ({ type, residueIds, count: residueIds.length }))
-                .sort((a, b) => a.type.localeCompare(b.type));
+            return groupResidueTypes(orderedResidueIds3, residueLabels);
         }, [orderedResidueIds3, residueInfo3]);
         const renderResidueControls = ({
             slot,
@@ -2038,13 +2011,7 @@ interface LoadDataRowProps {
                             const orderedIds = residue ? [...residue.residueInfo.residueLabels.entries()]
                                 .sort(([, a], [, b]) => a.seqNumber - b.seqNumber || a.insCode.localeCompare(b.insCode))
                                 .map(([id]) => id) : [];
-                            const buckets = new Map<string, string[]>();
-                            for (const id of orderedIds) {
-                                const type = String(residue?.residueInfo.residueLabels.get(id)?.compId || '?').trim().toUpperCase() || '?';
-                                const ids = buckets.get(type) ?? [];
-                                ids.push(id);
-                                buckets.set(type, ids);
-                            }
+                            const buckets = residue ? groupResidueTypes(orderedIds, residue.residueInfo.residueLabels) : [];
                             return (
                                 <React.Fragment key={`additional-select-slot-${slotNumber}`}>
                                     <div className="load-data-control-row" id={`${idPrefix}-selected-chain${slotNumber}-label`} style={{ marginLeft: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2102,7 +2069,7 @@ interface LoadDataRowProps {
                                                 onSelectResidueIdsSlot: residue.onSelectResidueIds,
                                                 residueCommonIdsSlot: residue.commonResidueIds,
                                                 orderedResidueIdsSlot: orderedIds,
-                                                residueTypeBucketsSlot: [...buckets.entries()].map(([type, residueIds]) => ({ type, residueIds, count: residueIds.length })).sort((a, b) => a.type.localeCompare(b.type)),
+                                                residueTypeBucketsSlot: buckets,
                                                 zoomLabel: residue.selectedResidueIds.length > 1 ? `${residue.selectedResidueIds.length} residues` : residue.residueInfo.residueLabels.get(residue.selectedResidueIds[0])?.name ?? '',
                                                 onZoom: residue.onZoom,
                                                 zoomDisabled: !residue.visible || !residue.selectedResidueIds.length,

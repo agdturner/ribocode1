@@ -65,6 +65,7 @@ import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { AlignmentData } from 'molstar/lib/extensions/ribocode/types';
 import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms';
 import { StateSelection } from 'molstar/lib/mol-state';
+import { PluginStateObject } from 'molstar/lib/mol-plugin-state/objects';
 import { setStructureTransparency } from 'molstar/lib/mol-plugin-state/helpers/structure-transparency';
 import { Mat4, Vec3 } from 'molstar/lib/mol-math/linear-algebra';
 import { Structure, StructureElement, StructureProperties, Unit } from 'molstar/lib/mol-model/structure';
@@ -3259,6 +3260,20 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                 viewerA: viewerA.ref.current?.canvas3d?.camera?.getSnapshot?.(),
                 viewerB: viewerB.ref.current?.canvas3d?.camera?.getSnapshot?.(),
             }),
+            getMovieInspectionState: () => [viewerA.ref.current, viewerB.ref.current].map(plugin => ({
+                focusLabel: plugin?.managers.structure.focus.current?.label ?? null,
+                focusDetail: [...(plugin?.state.data.cells.values() ?? [])].flatMap(cell => {
+                    if (!cell.transform.tags?.some(tag => tag.startsWith('structure-focus-') && tag.endsWith('-repr'))
+                        || !PluginStateObject.Molecule.Structure.Representation3D.is(cell.obj)) return [];
+                    return [{ transform: Array.from(cell.obj.data.repr.state.transform) }];
+                }),
+                detail: [...(plugin?.state.data.cells.values() ?? [])].flatMap(cell => {
+                    if (!cell.transform.tags?.includes('ribocode-movie-inspection-repr')
+                        || !PluginStateObject.Molecule.Structure.Representation3D.is(cell.obj)) return [];
+                    const repr = cell.obj.data.repr;
+                    return [{ visible: repr.state.visible, transform: Array.from(repr.state.transform) }];
+                }),
+            })),
             getAlignedRepresentationTransforms: () => [viewerA.ref.current, viewerB.ref.current].map((plugin, index) => {
                 const ref = index === 0 ? molstarA.structureRefs[Aligned] : molstarB.structureRefs[Aligned];
                 const structure = plugin?.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === ref);

@@ -17,8 +17,10 @@ import type { CifBlock, CifField } from 'molstar/lib/mol-io/reader/cif/data-mode
 import { trajectoryFromMmCIF } from 'molstar/lib/mol-model-formats/structure/mmcif';
 import { Structure } from 'molstar/lib/mol-model/structure';
 import { resolveChainIndices } from './chain';
+import { buildInspectionItinerary } from './movieInspectionItinerary';
+import { getResidueInfo } from './residue';
 import {
-    assertDistinctExperimentalChains, extractExperimentalAnchors, fitExperimentalMultiChain, hasLowResidueKeyCoverage, selectedExperimentalChainPairs,
+    assertDistinctExperimentalChains, extractExperimentalAnchors, fitExperimentalMultiChain, hasLowResidueKeyCoverage, matchExperimentalChainAnchors, selectedExperimentalChainPairs,
     type ExperimentalAnchor,
 } from './experimentalMultiChainAlignment';
 
@@ -41,6 +43,17 @@ async function structure(filename: string) {
 }
 
 describe('experimental multi-chain alignment', () => {
+    it('exposes guarded correspondence without requiring a geometrically valid fit', () => {
+        const line = anchors(12).map((anchor, i) => ({ ...anchor, x: i, y: 0, z: 0 }));
+        const chain = { referenceChain: 'A', movingChain: 'B', reference: line, moving: line };
+        expect(matchExperimentalChainAnchors(chain).pairs).toHaveLength(12);
+        expect(matchExperimentalChainAnchors(chain).correspondence).toBe('residue-key');
+        expect(() => fitExperimentalMultiChain([chain])).toThrow('degenerate');
+        expect(() => matchExperimentalChainAnchors({
+            ...chain, moving: line.map(anchor => ({ ...anchor, key: `other-${anchor.key}` })),
+        })).toThrow('at least 10 unambiguous');
+    });
+
     it('pairs all occupied slots and rejects missing and repeated selections', () => {
         expect(selectedExperimentalChainPairs(['a', 'b', 'c', 'd'], ['w', 'x', 'y', 'z'])).toEqual([
             { referenceChain: 'a', movingChain: 'w' }, { referenceChain: 'b', movingChain: 'x' },
@@ -167,6 +180,41 @@ describe('experimental multi-chain alignment', () => {
         expect(hasLowResidueKeyCoverage({ ...misleading, referenceAnchors: 28, movingAnchors: 29 })).toBe(true);
         expect(hasLowResidueKeyCoverage({ ...misleading, correspondence: 'protein-sequence' })).toBe(false);
     }, 120000);
+
+    it('pairs selected alanines in both real CU and CP chains using guarded sequence correspondence', async () => {
+        const [reference, moving] = await Promise.all([structure('6XU6.cif'), structure('6xu8.cif')]);
+        for (const chain of ['CU', 'CP']) {
+            const ids = (structure: Structure) => [...getResidueInfo(structure, chain).residueLabels]
+                .filter(([, label]) => label.compId === 'ALA').map(([id]) => id);
+            const left = ids(reference);
+            const right = ids(moving);
+            const result = buildInspectionItinerary(reference, moving, chain, chain, left, right);
+            const paired = result.visits.filter(visit => visit.reference && visit.moving);
+            expect(result.method).toContain('Protein sequence correspondence');
+            expect([left.length, right.length, paired.length, result.visits.length])
+                .toEqual(chain === 'CU' ? [5, 5, 2, 8] : [17, 17, 17, 17]);
+            if (chain === 'CU') expect(paired).toEqual([
+                { reference: '202', moving: '201' }, { reference: '210', moving: '209' },
+            ]);
+            else expect(paired).toEqual(left.map(id => ({ reference: id, moving: id })));
+            expect(result.visits.filter(visit => visit.reference)).toHaveLength(left.length);
+            expect(result.visits.filter(visit => visit.moving)).toHaveLength(right.length);
+        }
+    }, 120000);
+
+    it('marks author identifiers shared by distinct residues as ambiguous', async () => {
+        const fixture = fs.readFileSync(path.resolve(__dirname, '../../e2e/fixtures/movie-inspection-paired.cif'), 'utf8');
+        const text = fixture.replaceAll('1 10 2 A 1\n', '1 10 1 A 1\n');
+        expect(text).not.toBe(fixture);
+        const cif = await CIF.parseText(text).run();
+        if (cif.isError) throw new Error(cif.message);
+        const trajectory = await trajectoryFromMmCIF(cif.result.blocks[0]).run();
+        const extracted = extractExperimentalAnchors(Structure.ofModel(trajectory.representative), 'A');
+        const firstTwo = extracted.filter(anchor => anchor.residueId === '1' && anchor.type === 'CA');
+        expect(firstTwo).toHaveLength(2);
+        expect(firstTwo.every(anchor => anchor.ambiguousResidueId)).toBe(true);
+        expect(extracted.find(anchor => anchor.residueId === '3')?.ambiguousResidueId).toBeFalsy();
+    });
 
     it('checks CP atom and sequence-scheme insertion metadata in both CIF files', async () => {
         for (const filename of ['6XU6.cif', '6xu8.cif']) {

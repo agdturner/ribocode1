@@ -62,7 +62,7 @@ export async function renderComparisonMovie(
     signal: AbortSignal,
     onProgress: (completed: number, total: number) => void,
     datasetNames: [string, string],
-    applyFrame: (phase: number) => [string, string],
+    applyFrame: (phase: number) => [string, string] | Promise<[string, string]>,
     settings: MovieExportSettings = DEFAULT_MOVIE_EXPORT_SETTINGS,
 ): Promise<Blob> {
     if (!isMovieResolution(settings.resolution) || !isMovieFrameRate(settings.fps)) throw new Error('Unsupported movie export settings.');
@@ -104,7 +104,8 @@ export async function renderComparisonMovie(
         await Promise.all(passes.map(pass => pass.updateBackground()));
         for (let frame = 0; frame < frameCount; frame++) {
             if (signal.aborted) throw new DOMException('Movie cancelled.', 'AbortError');
-            const labels = applyFrame(frame / frameCount);
+            const labels = await applyFrame(frame / frameCount);
+            if (signal.aborted) throw new DOMException('Movie cancelled.', 'AbortError');
             const left = await passes[0].getImageData(SyncRuntimeContext, size, size);
             const right = await passes[1].getImageData(SyncRuntimeContext, size, size);
             context.fillStyle = '#202020';

@@ -5,7 +5,7 @@ import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { ValueCell } from 'molstar/lib/mol-util/value-cell';
 import { vi } from 'vitest';
 import { buildFlyAxis } from './comparisonFlyPath';
-import { applyComparisonTour, buildTourTimeline, restoreComparisonTour, restoreTourStopPlans, selectedTourStops, syncRenderBounds, tourSeconds, type PreparedTour } from './comparisonTour';
+import { applyComparisonTour, buildTourTimeline, restoreComparisonTour, restoreTourStopPlans, selectedTourStops, syncRenderBounds, tourInspectionFrame, tourSeconds, type PreparedTour } from './comparisonTour';
 
 const close = (v: Vec3, expected: number[]) => expect(Array.from(v)).toEqual(expected.map(x => expect.closeTo(x, 5)));
 
@@ -58,6 +58,38 @@ describe('selection-based residue tours', () => {
         expect(timeline.motions).toEqual([['vertical'], ['horizontal', 'vertical']]);
         expect(timeline.notes).toEqual(['compact, so fly along axis is skipped', 'compact, so this stop orbits instead']);
         expect(timeline.seconds).toBe(52);
+    });
+
+    it('inserts a close-up into outbound flight and resumes the same track', () => {
+        const states: Camera.Snapshot[][] = [[], []];
+        const viewers = [0, 1].map(i => ({ canvas3d: {
+            props: { camera: { manualReset: true } }, requestDraw: vi.fn(),
+            camera: { setState: (state: Camera.Snapshot) => states[i].push(state) },
+        } })) as unknown as [PluginUIContext, PluginUIContext];
+        const atoms = Array.from({ length: 5 }, (_, i) => ({
+            residueId: String(i + 1), component: 'ALA', atomName: 'CA', position: Vec3.create(i * 3.8, 0, 0),
+        }));
+        const track = buildFlyAxis([{ atoms, chainId: 'CU' }], { hintView: Vec3.create(0, 0, -1), hintUp: Vec3.create(0, 1, 0) });
+        const view = { ...Camera.createDefaultSnapshot(), target: track.start, position: Vec3.add(Vec3(), track.start, Vec3.create(0, 0, 50)) };
+        const closeUp = { ...view, target: Vec3.create(7, 2, 0), position: Vec3.create(7, 2, 20) };
+        const stop = { label: ['CU', 'CU'], transforms: [Mat4.identity(), Mat4.identity()], focus: [view, view],
+            tracks: [track, track], flyStart: [view, view], inspections: [{ visit: 0, fraction: 0.5, focus: [closeUp, closeUp], label: ['CU 2', 'CU 3'] }], report: '' };
+        const tour = { stops: [stop], full: [view, view], representations: [] } as unknown as PreparedTour;
+        const timeline = buildTourTimeline(tour, [{ motions: ['fly'], seconds: 6 }]);
+        expect(timeline.seconds).toBeCloseTo(18);
+        const segments = timeline.segments;
+        expect(segments.map(segment => segment.kind)).toEqual(['realign', 'zoom-in', 'fly', 'inspect-in', 'inspect', 'inspect-out', 'fly', 'zoom-out', 'restore']);
+        const at = (second: number) => applyComparisonTour(viewers, tour, timeline, second / timeline.seconds);
+        const begin = segments[3].start;
+        const end = segments[5].end;
+        at(begin - 0.00001);
+        const before = states[0].at(-1)!;
+        expect(tourInspectionFrame(timeline, begin / timeline.seconds)).toBe(true);
+        expect(at(segments[4].start + 1)).toEqual(['CU 2', 'Inspecting: CU 3']);
+        close(states[0].at(-1)!.target, [7, 2, 0]);
+        at(end + 0.00001);
+        expect(Vec3.distance(states[0].at(-1)!.target, before.target)).toBeLessThan(0.001);
+        expect(tourInspectionFrame(timeline, (end + 0.00001) / timeline.seconds)).toBe(false);
     });
 
     it('moves render culling bounds with the transformed representation', () => {
@@ -117,6 +149,19 @@ describe('selection-based residue tours', () => {
         expect(canvases[0].setProps).toHaveBeenCalledWith({ camera: { manualReset: false } });
         expect(canvases[1].camera.setState).toHaveBeenCalled();
         expect(canvases[1].setProps).toHaveBeenCalledWith({ camera: { manualReset: true } });
+    });
+
+    it('orders multiple visits by flight position, retaining all visits at the same position', () => {
+        const view = Camera.createDefaultSnapshot();
+        const tour = { stops: [{ inspections: [
+            { visit: 0, fraction: 0.8, focus: [view, view], label: ['A', 'A'] },
+            { visit: 1, fraction: 0.2, focus: [view, view], label: ['B', 'B'] },
+            { visit: 2, fraction: 0.2, focus: [view, view], label: ['C', 'C'] },
+        ] }] } as unknown as PreparedTour;
+        const timeline = buildTourTimeline(tour, [{ motions: ['fly'], seconds: 24 }]);
+        expect(timeline.seconds).toBe(52);
+        expect(timeline.segments.filter(segment => segment.kind === 'inspect').map(segment => segment.visit))
+            .toEqual([1, 2, 0]);
     });
 
     it('tracks the axis out, turns 180 degrees and tracks back', () => {

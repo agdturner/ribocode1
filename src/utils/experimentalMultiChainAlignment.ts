@@ -17,9 +17,10 @@ import { resolveChainIndices } from './chain';
 
 type Point = { x: number; y: number; z: number };
 export type ExperimentalAnchor = Point & {
-    type: string; key: string; unknownInsertion?: boolean;
-    sequenceIndex?: number; proteinCode?: string;
+    type: string; key: string; unknownInsertion?: boolean; ambiguousResidueId?: boolean;
+    sequenceIndex?: number; proteinCode?: string; residueId?: string;
 };
+export class CorrespondenceUnavailableError extends Error {}
 export type ExperimentalChainPair = {
     referenceChain: string;
     movingChain: string;
@@ -70,6 +71,7 @@ export function selectedExperimentalChainPairs(reference: string[], moving: stri
 export function extractExperimentalAnchors(structure: Structure, chainId: string): ExperimentalAnchor[] {
     const anchors: ExperimentalAnchor[] = [];
     const models = new Map<object, Set<number>>();
+    const residueIndices = new Map<string, Set<number>>();
     for (const unit of structure.units) {
         if (!Unit.isAtomic(unit)) continue;
         const model = unit.model;
@@ -84,14 +86,21 @@ export function extractExperimentalAnchors(structure: Structure, chainId: string
         for (let i = 0; i < unit.elements.length; i++) {
             const atom = unit.elements[i];
             if (!indices.has(hierarchy.chainAtomSegments.index[atom])) continue;
-            const rawType = hierarchy.atoms.label_atom_id.value(atom).trim().toUpperCase();
-            const type = rawType === 'C4*' ? "C4'" : rawType === 'C1*' ? "C1'" : rawType;
-            if (!anchorOrder.includes(type)) continue;
             const residue = hierarchy.residueAtomSegments.index[atom];
             const seq = hierarchy.residues.auth_seq_id;
             const insertion = hierarchy.residues.pdbx_PDB_ins_code;
-            const component = hierarchy.atoms.label_comp_id.value(atom).trim();
             const ins = insertion.value(residue).trim();
+            const residueId = seq.valueKind(residue) === Column.ValueKind.Present
+                ? `${seq.value(residue)}${ins && ins !== '?' && ins !== '.' ? `:${ins}` : ''}` : undefined;
+            if (residueId) {
+                const indices = residueIndices.get(residueId) ?? new Set<number>();
+                indices.add(residue);
+                residueIndices.set(residueId, indices);
+            }
+            const rawType = hierarchy.atoms.label_atom_id.value(atom).trim().toUpperCase();
+            const type = rawType === 'C4*' ? "C4'" : rawType === 'C1*' ? "C1'" : rawType;
+            if (!anchorOrder.includes(type)) continue;
+            const component = hierarchy.atoms.label_comp_id.value(atom).trim();
             const unknownInsertion = insertion.valueKind(residue) === Column.ValueKind.Unknown;
             const usableKey = seq.valueKind(residue) === Column.ValueKind.Present && !!component && component !== '?' && component !== '.';
             const key = usableKey ? JSON.stringify([seq.value(residue), unknownInsertion || ins === '?' || ins === '.' ? '' : ins, component]) : '';
@@ -104,11 +113,14 @@ export function extractExperimentalAnchors(structure: Structure, chainId: string
             const proteinCode = protein ? getProteinOneLetterCode(component) : undefined;
             const point = { x: unit.conformation.x(atom), y: unit.conformation.y(atom), z: unit.conformation.z(atom) };
             if (![point.x, point.y, point.z].every(Number.isFinite)) throw new Error(`Chain ${chainId} contains a non-finite anchor.`);
-            anchors.push({ ...point, type, key, unknownInsertion, sequenceIndex, proteinCode });
+            anchors.push({ ...point, type, key, unknownInsertion, sequenceIndex, proteinCode, residueId });
         }
         if (models.size > 1) throw new Error(`Chain ${chainId} spans multiple models.`);
     }
-    if (!anchors.length) throw new Error(`Chain ${chainId} has no usable author-numbered anchors or could not be resolved.`);
+    if (!anchors.length) throw new CorrespondenceUnavailableError(`Chain ${chainId} has no usable author-numbered anchors or could not be resolved.`);
+    for (const anchor of anchors) {
+        if (anchor.residueId && (residueIndices.get(anchor.residueId)?.size ?? 0) > 1) anchor.ambiguousResidueId = true;
+    }
     return anchors;
 }
 
@@ -126,7 +138,8 @@ export function assertDistinctExperimentalChains(structure: Structure, ids: stri
     }
 }
 
-type Matched = { moving: ExperimentalAnchor; reference: ExperimentalAnchor };
+export type MatchedExperimentalAnchors = { moving: ExperimentalAnchor; reference: ExperimentalAnchor };
+type Matched = MatchedExperimentalAnchors;
 
 function sequenceCorrespondence(reference: ExperimentalAnchor[], moving: ExperimentalAnchor[]) {
     const prepare = (anchors: ExperimentalAnchor[]) => {
@@ -173,6 +186,19 @@ function sequenceCorrespondence(reference: ExperimentalAnchor[], moving: Experim
     return { pairs: forward.pairs, identity };
 }
 
+/** Guarded sequence correspondence, independent of author residue numbering. */
+export function matchExperimentalProteinSequence(chain: ExperimentalChainPair) {
+    const reference = chain.reference.filter(anchor => anchor.type === 'CA');
+    const moving = chain.moving.filter(anchor => anchor.type === 'CA');
+    const sequence = sequenceCorrespondence(reference, moving);
+    if (!sequence.pairs) throw new CorrespondenceUnavailableError(
+        `${chain.referenceChain} / ${chain.movingChain}: protein sequence correspondence unavailable: ${sequence.reason}.`);
+    return {
+        chain, type: 'CA', pairs: sequence.pairs, movingCount: moving.length, referenceCount: reference.length,
+        correspondence: 'protein-sequence' as const, sequenceIdentity: sequence.identity,
+    };
+}
+
 function isNonCollinear(points: Point[]): boolean {
     const first = points[0];
     const far = points.reduce((best, point) =>
@@ -208,42 +234,45 @@ function rmsd(pairs: Matched[], result: ReturnType<typeof fit>, offset = 0) {
     }), 0) / pairs.length);
 }
 
+/** Resolve the same guarded anchor correspondences used by multi-chain fitting, without fitting coordinates. */
+export function matchExperimentalChainAnchors(chain: ExperimentalChainPair) {
+    for (const type of anchorOrder) {
+        const moving = chain.moving.filter(a => a.type === type);
+        const reference = chain.reference.filter(a => a.type === type);
+        const unique = (anchors: ExperimentalAnchor[]) => {
+            const byKey = new Map<string, ExperimentalAnchor>();
+            const duplicates = new Set<string>();
+            for (const anchor of anchors) {
+                if (!anchor.key) continue;
+                if (byKey.has(anchor.key)) duplicates.add(anchor.key);
+                else byKey.set(anchor.key, anchor);
+            }
+            for (const key of duplicates) byKey.delete(key);
+            return byKey;
+        };
+        const referenceByKey = unique(reference);
+        const pairs = Array.from(unique(moving)).flatMap(([key, anchor]) => {
+            const match = referenceByKey.get(key);
+            return match ? [{ moving: anchor, reference: match }] : [];
+        });
+        if (pairs.length >= 10) return {
+            chain, type, pairs, movingCount: moving.length, referenceCount: reference.length,
+            correspondence: 'residue-key' as const, sequenceIdentity: undefined,
+        };
+    }
+    const reference = chain.reference.filter(a => a.type === 'CA');
+    const moving = chain.moving.filter(a => a.type === 'CA');
+    const sequence = sequenceCorrespondence(reference, moving);
+    if (sequence.pairs) return {
+        chain, type: 'CA', pairs: sequence.pairs, movingCount: moving.length, referenceCount: reference.length,
+        correspondence: 'protein-sequence' as const, sequenceIdentity: sequence.identity,
+    };
+    throw new CorrespondenceUnavailableError(`${chain.referenceChain} / ${chain.movingChain} needs at least 10 unambiguous shared residue anchors of one type; sequence fallback failed: ${sequence.reason}.`);
+}
+
 export function fitExperimentalMultiChain(chains: ExperimentalChainPair[]) {
     if (!chains.length) throw new Error('Select at least one chain pair.');
-    const accepted = chains.map(chain => {
-        for (const type of anchorOrder) {
-            const moving = chain.moving.filter(a => a.type === type);
-            const reference = chain.reference.filter(a => a.type === type);
-            const unique = (anchors: ExperimentalAnchor[]) => {
-                const byKey = new Map<string, ExperimentalAnchor>();
-                const duplicates = new Set<string>();
-                for (const anchor of anchors) {
-                    if (!anchor.key) continue;
-                    if (byKey.has(anchor.key)) duplicates.add(anchor.key);
-                    else byKey.set(anchor.key, anchor);
-                }
-                for (const key of duplicates) byKey.delete(key);
-                return byKey;
-            };
-            const referenceByKey = unique(reference);
-            const pairs = Array.from(unique(moving)).flatMap(([key, anchor]) => {
-                const match = referenceByKey.get(key);
-                return match ? [{ moving: anchor, reference: match }] : [];
-            });
-            if (pairs.length >= 10) return {
-                chain, type, pairs, movingCount: moving.length, referenceCount: reference.length,
-                correspondence: 'residue-key' as const, sequenceIdentity: undefined,
-            };
-        }
-        const reference = chain.reference.filter(a => a.type === 'CA');
-        const moving = chain.moving.filter(a => a.type === 'CA');
-        const sequence = sequenceCorrespondence(reference, moving);
-        if (sequence.pairs) return {
-            chain, type: 'CA', pairs: sequence.pairs, movingCount: moving.length, referenceCount: reference.length,
-            correspondence: 'protein-sequence' as const, sequenceIdentity: sequence.identity,
-        };
-        throw new Error(`${chain.referenceChain} / ${chain.movingChain} needs at least 10 unambiguous shared residue anchors of one type; sequence fallback failed: ${sequence.reason}.`);
-    });
+    const accepted = chains.map(matchExperimentalChainAnchors);
     const pairs = accepted.flatMap(item => item.pairs);
     const result = fit(pairs);
     let offset = 0;
