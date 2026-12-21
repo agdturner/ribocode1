@@ -3,6 +3,7 @@ A chronological version based list of changes.
 
 ## [Unreleased]
 
+- Make sequence comparison columns and ranges selectable, with category controls, independent viewer highlights and an explicit movie-inspection handoff.
 - Add an experimental observed-protein sequence comparison panel, with matching stretches, substitutions, gaps and independent paired-viewer highlights using inspection colours.
 - Add experimental residue inspection visits during movie fly-alongs, with individual and residue-type selection per dataset and stop. Reliably corresponding selected residues are visited together; unmatched residues are visited separately. Each close-up adds eight seconds.
 - Use guarded protein sequence correspondence for movie inspection pairs when insertion codes are unknown, while leaving ambiguous identifiers unmatched.

@@ -18,7 +18,7 @@ import { resolveChainIndices } from './chain';
 type Point = { x: number; y: number; z: number };
 export type ExperimentalAnchor = Point & {
     type: string; key: string; unknownInsertion?: boolean; ambiguousResidueId?: boolean;
-    sequenceIndex?: number; proteinCode?: string; residueId?: string;
+    sequenceIndex?: number; proteinCode?: string; residueName?: string; residueId?: string;
 };
 export class CorrespondenceUnavailableError extends Error {}
 export type ExperimentalChainPair = {
@@ -113,7 +113,7 @@ export function extractExperimentalAnchors(structure: Structure, chainId: string
             const proteinCode = protein ? getProteinOneLetterCode(component) : undefined;
             const point = { x: unit.conformation.x(atom), y: unit.conformation.y(atom), z: unit.conformation.z(atom) };
             if (![point.x, point.y, point.z].every(Number.isFinite)) throw new Error(`Chain ${chainId} contains a non-finite anchor.`);
-            anchors.push({ ...point, type, key, unknownInsertion, sequenceIndex, proteinCode, residueId });
+            anchors.push({ ...point, type, key, unknownInsertion, sequenceIndex, proteinCode, residueName: component || undefined, residueId });
         }
         if (models.size > 1) throw new Error(`Chain ${chainId} spans multiple models.`);
     }

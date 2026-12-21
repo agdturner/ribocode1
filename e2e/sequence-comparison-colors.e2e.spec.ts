@@ -54,7 +54,7 @@ test('comparison highlights follow each dataset inspection colours and live them
     await expect.poll(() => page.evaluate(() => (window as any).__ribocodeTestApi.getInspectionColors('A')
         .map((repr: { colors: Sample[] }) => repr.colors.filter(atom => atom.element === 'C').map(atom => atom.color))))
         .toEqual([[0xabcdef, 0x654321], [0xabcdef, 0x654321]]);
-    await panel.getByRole('button', { name: 'Clear comparison highlight' }).click();
+    await panel.getByRole('button', { name: 'Clear comparison selection' }).click();
     await expect.poll(async () => [(await colors('A')).length, (await colors('B')).length]).toEqual([0, 0]);
     expect(await page.evaluate(() => (window as any).__ribocodeTestApi.getInspectionColors('A').length)).toBe(2);
     await panel.getByLabel('Matching stretches').getByRole('button').first().click();

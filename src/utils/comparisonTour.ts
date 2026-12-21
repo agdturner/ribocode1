@@ -57,6 +57,16 @@ export interface TourStopInput {
     moving: TourSelection;
 }
 
+export interface MovieInspectionPlan {
+    enabled: boolean;
+    residues: [string[], string[]];
+    orbits: OrbitAxis[];
+}
+
+export function movieInspectionKey(index: number, referenceRef: string | null, movingRef: string | null, referenceChain: string, movingChain: string): string {
+    return JSON.stringify([index, referenceRef, movingRef, referenceChain, movingChain]);
+}
+
 export function selectedTourStops(reference: ChainSelection[], moving: ChainSelection[]): TourStopInput[] {
     const stops: TourStopInput[] = [];
     for (let i = 0; i < Math.max(reference.length, moving.length); i++) {

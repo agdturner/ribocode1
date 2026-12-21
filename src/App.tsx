@@ -50,7 +50,7 @@ import SequenceComparison from './components/SequenceComparison';
 import SubunitReview from './components/SubunitReview';
 import { restoreSubunitOverrides, serializeSubunitOverrides, type SubunitAssignment, type SubunitEvidence, type SubunitOverrides } from './utils/subunit';
 import type { RibosomeSubunitSelection } from './utils/subunit';
-import { restoreTourStopPlans, type TourStopPlan } from './utils/comparisonTour';
+import { movieInspectionKey, restoreTourStopPlans, selectedTourStops, type MovieInspectionPlan, type TourStopPlan } from './utils/comparisonTour';
 import { DEFAULT_MOVIE_EXPORT_SETTINGS, restoreMovieExportSettings, type MovieExportSettings } from './utils/comparisonMovieSettings';
 import { ViewerState } from './components/RibocodeViewer';
 import { useMolstarViewer } from './hooks/useMolstarViewer';
@@ -1175,6 +1175,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [isMovieOpen, setIsMovieOpen] = useState(false);
     const [isSequenceComparisonOpen, setIsSequenceComparisonOpen] = useState(false);
     const [moviePlans, setMoviePlans] = useState<TourStopPlan[]>([]);
+    const [movieInspections, setMovieInspections] = useState<Record<string, MovieInspectionPlan>>({});
+    const [comparisonHighlightTasks, setComparisonHighlightTasks] = useState(0);
+    const onComparisonHighlightTaskChange = useCallback((delta: number) => setComparisonHighlightTasks(count => count + delta), []);
     const [movieExportSettings, setMovieExportSettings] = useState<MovieExportSettings>({ ...DEFAULT_MOVIE_EXPORT_SETTINGS });
     const [showUniprotAccessionInChainLabelsA, setShowUniprotAccessionInChainLabelsA] = useState(true);
     const [showUniprotAccessionInChainLabelsB, setShowUniprotAccessionInChainLabelsB] = useState(true);
@@ -8592,6 +8595,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
             // Movie plans belong to the loaded selections, so sessions without them reset to defaults.
             setIsMovieOpen(uiState?.movie?.open === true);
             setMoviePlans(restoreTourStopPlans(uiState?.movie?.stops));
+            setMovieInspections({});
             setMovieExportSettings(restoreMovieExportSettings(uiState?.movie?.exportSettings));
             const clippingUiA = uiState?.clippingByViewer?.viewerA;
             const clippingUiB = uiState?.clippingByViewer?.viewerB;
@@ -9281,7 +9285,34 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         viewerA={viewerA.ref.current} viewerB={viewerB.ref.current}
                         referenceRef={structureRefAAlignedTo} movingRef={structureRefBAligned}
                         reference={alignedToSelections.slots} moving={alignedSelections.slots}
-                        disabled={isComparisonMovieRunning} />}
+                        disabled={isComparisonMovieRunning}
+                        onHighlightTaskChange={onComparisonHighlightTaskChange}
+                        onAddToMovie={(slot, residues) => {
+                            try {
+                                const stops = selectedTourStops(alignedToSelections.slots, alignedSelections.slots);
+                                const index = alignedToSelections.slots.slice(0, slot).filter((entry, i) =>
+                                    entry.chainId || alignedSelections.slots[i]?.chainId).length;
+                                const stop = stops[index];
+                                if (!stop || stop.reference.chainId !== alignedToSelections.slots[slot]?.chainId
+                                    || stop.moving.chainId !== alignedSelections.slots[slot]?.chainId) throw new Error('The movie stop is unavailable.');
+                                if (residues[0].some(id => !stop.reference.residueIds.includes(id))
+                                    || residues[1].some(id => !stop.moving.residueIds.includes(id))) {
+                                    throw new Error('Select these residues in the corresponding Residue Controls first; movie inspection residues must be included in the stop selection.');
+                                }
+                                const key = movieInspectionKey(index, structureRefAAlignedTo, structureRefBAligned, stop.reference.chainId, stop.moving.chainId);
+                                setMovieInspections(previous => {
+                                    const plan = previous[key] ?? { enabled: false, residues: [[], []], orbits: [] };
+                                    return { ...previous, [key]: { ...plan, enabled: true, residues: [
+                                        [...new Set([...plan.residues[0], ...residues[0]])],
+                                        [...new Set([...plan.residues[1], ...residues[1]])],
+                                    ] } };
+                                });
+                                setIsMovieOpen(true);
+                                return '';
+                            } catch (error) {
+                                return error instanceof Error ? error.message : String(error);
+                            }
+                        }} />}
                     {initialAlignmentMessage && <p role="status" aria-label="Initial alignment result">{initialAlignmentMessage}</p>}
                     {isMovieOpen && <ComparisonTour
                         viewerA={viewerA.ref.current}
@@ -9295,6 +9326,9 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         refs={[[structureRefAAlignedTo, structureRefAAligned], [structureRefBAlignedTo, structureRefBAligned]]}
                         plans={moviePlans}
                         onPlansChange={setMoviePlans}
+                        inspectionPlans={movieInspections}
+                        onInspectionPlansChange={setMovieInspections}
+                        disabled={comparisonHighlightTasks > 0}
                         exportSettings={movieExportSettings}
                         onExportSettingsChange={setMovieExportSettings}
                         onRunningChange={setIsComparisonMovieRunning}

@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { download } from 'molstar/lib/mol-util/download';
 import type { ChainSelection } from '../hooks/useChainSelections';
-import { nextFrame, renderComparisonMovie, type OrbitAxis } from '../utils/comparisonMovie';
+import { nextFrame, renderComparisonMovie } from '../utils/comparisonMovie';
 import { isMovieFrameRate, isMovieResolution, MOVIE_FRAME_RATES, MOVIE_RESOLUTIONS, type MovieExportSettings } from '../utils/comparisonMovieSettings';
 import {
     applyComparisonTour, buildTourTimeline, DEFAULT_TOUR_STOP_SECONDS, prepareComparisonTour, prepareTourInspection, restoreComparisonTour, selectedTourStops,
-    TOUR_INSPECTION_SECONDS, TOUR_INSPECTION_ORBIT_SECONDS, TOUR_MOTIONS, TOUR_PAUSE_SECONDS, TOUR_STOP_SECONDS, tourInspectionVisit, tourSeconds, type TourMotion, type TourStopInput, type TourStopPlan,
+    TOUR_INSPECTION_SECONDS, TOUR_INSPECTION_ORBIT_SECONDS, TOUR_MOTIONS, TOUR_PAUSE_SECONDS, TOUR_STOP_SECONDS, tourInspectionVisit, tourSeconds, movieInspectionKey, type MovieInspectionPlan, type TourMotion, type TourStopInput, type TourStopPlan,
 } from '../utils/comparisonTour';
 import { MovieInspection } from '../utils/comparisonTourInspection';
 import { getResidueInfo } from '../utils/residue';
@@ -17,12 +17,6 @@ import MovieInteractionShield from './MovieInteractionShield';
 const MOTION_LABELS: Record<TourMotion, string> = { horizontal: 'Orbit horizontal', vertical: 'Orbit vertical', fly: 'Fly along axis' };
 const SPEED_LABELS: Record<number, string> = { 24: 'fast', 48: 'normal', 96: 'long' };
 const defaultPlan = (): TourStopPlan => ({ motions: [...TOUR_MOTIONS], seconds: DEFAULT_TOUR_STOP_SECONDS });
-interface InspectionPlan {
-    enabled: boolean;
-    residues: [string[], string[]];
-    orbits: OrbitAxis[];
-}
-
 interface Props {
     viewerA: PluginUIContext | null;
     viewerB: PluginUIContext | null;
@@ -33,6 +27,8 @@ interface Props {
     /** Per-stop motions and durations, kept by the caller so they persist while the panel is closed. */
     plans: TourStopPlan[];
     onPlansChange: (plans: TourStopPlan[]) => void;
+    inspectionPlans: Record<string, MovieInspectionPlan>;
+    onInspectionPlansChange: React.Dispatch<React.SetStateAction<Record<string, MovieInspectionPlan>>>;
     exportSettings: MovieExportSettings;
     onExportSettingsChange: (settings: MovieExportSettings) => void;
     disabled?: boolean;
@@ -40,7 +36,7 @@ interface Props {
     onPauseChange?: (paused: boolean) => void;
 }
 
-export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, plans, onPlansChange, exportSettings, onExportSettingsChange, disabled = false, onRunningChange, onPauseChange }: Props) {
+export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, plans, onPlansChange, inspectionPlans, onInspectionPlansChange, exportSettings, onExportSettingsChange, disabled = false, onRunningChange, onPauseChange }: Props) {
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState('');
     const [error, setError] = useState('');
@@ -50,7 +46,6 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
     const [interactionReady, setInteractionReady] = useState(false);
     const [resuming, setResuming] = useState(false);
     const [cancelling, setCancelling] = useState(false);
-    const [inspectionPlans, setInspectionPlans] = useState<Record<string, InspectionPlan>>({});
     const controller = useRef<AbortController | null>(null);
     const preview = useRef({ paused: false, elapsed: 0, startedAt: 0 });
     const wakePreview = useRef<(() => void) | null>(null);
@@ -70,9 +65,7 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
     }, [reference, moving]);
     const { stops, error: selectionError } = selection;
     const stopPlans = stops.map((_, index) => plans[index] ?? defaultPlan());
-    const inspectionKeys = stops.map((stop, index) => JSON.stringify([
-        index, refs[0][0], refs[1][1], stop.reference.chainId, stop.moving.chainId,
-    ]));
+    const inspectionKeys = stops.map((stop, index) => movieInspectionKey(index, refs[0][0], refs[1][1], stop.reference.chainId, stop.moving.chainId));
     const inspections = inspectionKeys.map(key => inspectionPlans[key] ?? { enabled: false, residues: [[], []] as [string[], string[]], orbits: [] });
     const inspectionData = useMemo(() => stops.map((stop, index) => {
         if (!inspections[index].enabled) return undefined;
@@ -101,9 +94,9 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
     }), [stops, inspectionPlans, viewerA, viewerB, refs[0][0], refs[1][1]]);
     const totalSeconds = tourSeconds(stopPlans) + inspectionData.reduce((sum, data, index) => sum + (data?.itinerary?.visits.length ?? 0)
         * (TOUR_INSPECTION_SECONDS + inspections[index].orbits.length * TOUR_INSPECTION_ORBIT_SECONDS), 0);
-    const updateInspection = (index: number, change: Partial<InspectionPlan>) => {
+    const updateInspection = (index: number, change: Partial<MovieInspectionPlan>) => {
         const key = inspectionKeys[index];
-        setInspectionPlans(previous => ({ ...previous, [key]: { ...inspections[index], ...change } }));
+        onInspectionPlansChange(previous => ({ ...previous, [key]: { ...inspections[index], ...change } }));
     };
     const updatePlan = (index: number, change: Partial<TourStopPlan>) => {
         const next = plans.length > stopPlans.length ? [...plans] : [...stopPlans];
@@ -309,6 +302,7 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
 
     return <section aria-label="Tour selected">
         <h3>Tour selected</h3>
+        {disabled && <p role="status">Wait for sequence comparison highlights to finish updating before starting the movie.</p>}
         <p>Visits the currently selected residues in corresponding selection slots, in order. Each stop realigns the Aligned dataset, zooms in, runs the ticked motions (orbit horizontal, orbit vertical, then fly along axis) and zooms out; a stop with no motions ticked pauses for {TOUR_PAUSE_SECONDS} seconds. Movement changes the alignment, not molecular shape. Atoms are paired by order as in Align Residues, not by biological correspondence.</p>
         {selectionError ? <p role="status">{selectionError}</p> : <ol aria-label="Movie stops">{stops.map((stop, index) => {
             const plan = stopPlans[index];

@@ -60,11 +60,12 @@ function viewer(): PluginUIContext {
     });
 }
 
-function Tour(props: Omit<ComponentProps<typeof ComparisonTour>, 'plans' | 'onPlansChange' | 'exportSettings' | 'onExportSettingsChange'> & { initialPlans?: TourStopPlan[] }) {
+function Tour(props: Omit<ComponentProps<typeof ComparisonTour>, 'plans' | 'onPlansChange' | 'inspectionPlans' | 'onInspectionPlansChange' | 'exportSettings' | 'onExportSettingsChange'> & { initialPlans?: TourStopPlan[] }) {
     const { initialPlans = [], ...rest } = props;
     const [plans, setPlans] = useState(initialPlans);
+    const [inspectionPlans, setInspectionPlans] = useState<ComponentProps<typeof ComparisonTour>['inspectionPlans']>({});
     const [exportSettings, setExportSettings] = useState<MovieExportSettings>(DEFAULT_MOVIE_EXPORT_SETTINGS);
-    return <ComparisonTour {...rest} plans={plans} onPlansChange={setPlans} exportSettings={exportSettings} onExportSettingsChange={setExportSettings} />;
+    return <ComparisonTour {...rest} plans={plans} onPlansChange={setPlans} inspectionPlans={inspectionPlans} onInspectionPlansChange={setInspectionPlans} exportSettings={exportSettings} onExportSettingsChange={setExportSettings} />;
 }
 
 describe('residue tour controls', () => {
@@ -460,6 +461,7 @@ describe('residue tour controls', () => {
             reference={[{ chainId: 'CU', residueIds: ['194'] }, { chainId: 'CP', residueIds: ['2'] }]}
             moving={[{ chainId: 'CU', residueIds: ['193'] }, { chainId: 'CP', residueIds: ['3'] }]}
             plans={[{ motions: ['vertical'], seconds: 96 }]} onPlansChange={onPlansChange} onRunningChange={vi.fn()}
+            inspectionPlans={{}} onInspectionPlansChange={vi.fn()}
             exportSettings={DEFAULT_MOVIE_EXPORT_SETTINGS} onExportSettingsChange={vi.fn()} />);
         expect(screen.getByLabelText('Stop 1: Orbit horizontal')).not.toBeChecked();
         expect(screen.getByLabelText('Stop 1: Orbit vertical')).toBeChecked();

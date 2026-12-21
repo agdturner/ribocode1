@@ -39,7 +39,7 @@ test('compares real CU and CP chains and clears only comparison highlights', asy
   await alignButton.click();
   await page.waitForFunction(() => Number.isFinite((window as any).__ribocodeTestApi.getLastRealignMetrics()?.chain?.rmsd), null, { timeout: 60000 });
   await expect.poll(async () => (await highlights()).map((entries: Array<{ coordinateError: number | null }>) => entries[0]?.coordinateError), { timeout: 30000 }).toEqual([0, 0]);
-  await panel.getByRole('button', { name: 'Clear comparison highlight' }).click();
+  await panel.getByRole('button', { name: 'Clear comparison selection' }).click();
   await expect.poll(async () => (await highlights()).map((entries: unknown[]) => entries.length)).toEqual([0, 0]);
   await expect(normalHighlight).toHaveAttribute('aria-pressed', 'true');
   await stretches.getByRole('button').first().click();
