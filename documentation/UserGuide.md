@@ -10,6 +10,7 @@ Welcome to the ribocode1 User Guide!
 - [Chain Selection](#chain-selection)
 - [Supported File Formats](#supported-file-formats)
 - [Sessions](#sessions)
+- [Sequence Comparison (experimental)](#sequence-comparison-experimental)
 - [Comparison Movies (experimental)](#comparison-movies-experimental)
 - [Troubleshooting Before Reporting Issues](#troubleshooting-before-reporting-issues)
 
@@ -487,6 +488,14 @@ Residues sharing an author number but having different insertion codes are
 listed and mirrored separately.
 
 The `Session` > `Save All` saves all the data and all the UI state into a single file so that this can be shared and reloaded using `Session` > `Load All`.
+
+## Sequence Comparison (experimental)
+
+Select a protein chain in the same selection slot in each dataset, then open `Compare sequences` and choose that slot. The panel aligns residues with observed C-alpha atoms using BLOSUM62. It marks matches (`|`), substitutions (`.`), gaps (`-`) and unknown residues (`?`), and reports identity and match coverage. Residues without observed C-alpha atoms, including unobserved terminal residues, are not included; `^` marks internal breaks in observed sequence positions. Hover over a residue or expand its block's residue correspondence for identifiers from both datasets.
+
+Identity is the number of matches divided by columns containing a residue from each chain; unknown residues count in the denominator but not as matches. Match coverage divides the number of matches by the observed residue count in each chain.
+
+Choose a matching stretch to show an independent ball-and-stick highlight in each viewer. Like inspection, carbon atoms use the active dataset's chain or residue colour theme and other atoms use element colours; the highlight updates when the theme changes. `Clear comparison highlight`, closing the panel or choosing another chain pair removes only that highlight, without changing normal residue selections or highlights. Comparison settings and highlights are not saved with sessions. Sequence alignment suggests correspondence but does not establish structural equivalence. If forward and reverse alignments disagree, or if match identity or coverage is low, the panel shows a warning and disables highlighting.
 
 ## Comparison Movies (experimental)
 

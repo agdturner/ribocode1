@@ -14,8 +14,9 @@ import { Bond, Structure, StructureElement } from 'molstar/lib/mol-model/structu
 import { ColorTheme } from 'molstar/lib/mol-theme/color';
 import { ElementSymbolColorTheme, ElementSymbolColorThemeProvider } from 'molstar/lib/mol-theme/color/element-symbol';
 import { Color } from 'molstar/lib/mol-util/color';
+import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { createChainColorTheme, createResidueTypeColorTheme } from './colors';
-import { createInspectionColorThemeProvider, INSPECTION_COLOR_THEME, updateInspectionColors } from './inspectionColors';
+import { createInspectionColorThemeProvider, INSPECTION_COLOR_THEME, updateInspectionColors, withInspectionColorTask } from './inspectionColors';
 
 let structure: Structure;
 beforeAll(async () => {
@@ -77,7 +78,7 @@ describe('inspection colours', () => {
         ] as const) {
             const theme = provider.factory(ctx, {
                 sources: [{ structureRef: 'aligned-to-ref', themeName }, { structureRef: 'other-ref', themeName: 'custom-chain' }],
-                revision: 1,
+                revision: 1, sourceRef: '',
             });
             if (!('color' in theme)) throw new Error('Expected location colours.');
             location.element = structure.units[0].elements[0];
@@ -94,7 +95,7 @@ describe('inspection colours', () => {
     it('colours carbon bond halves through atom locations, including custom chain themes', () => {
         const { provider } = setup();
         const theme = provider.factory({ structure }, {
-            sources: [{ structureRef: 'aligned-to-ref', themeName: 'custom-chain' }], revision: 1,
+            sources: [{ structureRef: 'aligned-to-ref', themeName: 'custom-chain' }], revision: 1, sourceRef: '',
         });
         if (!('color' in theme)) throw new Error('Expected location colours.');
         const bond = Bond.Location(structure, structure.units[0], 0 as StructureElement.UnitIndex, structure, structure.units[0], 1 as StructureElement.UnitIndex);
@@ -107,7 +108,7 @@ describe('inspection colours', () => {
     it('reports an unregistered delegated theme rather than silently using fallback colours', () => {
         const { provider } = setup();
         expect(() => provider.factory({ structure }, {
-            sources: [{ structureRef: 'aligned-to-ref', themeName: 'missing' }], revision: 1,
+            sources: [{ structureRef: 'aligned-to-ref', themeName: 'missing' }], revision: 1, sourceRef: '',
         })).toThrow('not registered');
     });
 
@@ -118,7 +119,7 @@ describe('inspection colours', () => {
                 { structureRef: 'aligned-to-ref', themeName: 'custom-chain' },
                 { structureRef: 'aligned-ref', themeName: 'custom-residue' },
             ],
-            revision: 1,
+            revision: 1, sourceRef: '',
         };
         const location = StructureElement.Location.create(structure, structure.units[0], structure.units[0].elements[0]);
         const left = provider.factory({ structure }, props);
@@ -128,6 +129,16 @@ describe('inspection colours', () => {
         expect(left.color(location, false)).toBe(0x123456);
         expect(right.color(location, false)).toBe(0xabcdef);
         expect(getParent).toHaveBeenCalledWith(structure, true);
+    });
+
+    it('uses an explicit source before the selected structure is registered', () => {
+        const { provider, getParent } = setup();
+        const theme = provider.factory({ structure }, {
+            sources: [{ structureRef: 'aligned-to-ref', themeName: 'custom-chain' }], revision: 1, sourceRef: 'aligned-to-ref',
+        });
+        if (!('color' in theme)) throw new Error('Expected location colours.');
+        expect(theme.color(StructureElement.Location.create(structure, structure.units[0], structure.units[0].elements[0]), false)).toBe(0x123456);
+        expect(getParent).not.toHaveBeenCalled();
     });
 
     it('updates target and surroundings, leaves interactions unchanged and forces same-name theme refreshes', async () => {
@@ -140,5 +151,25 @@ describe('inspection colours', () => {
         expect(first.targetParams.colorTheme).toEqual(first.surroundingsParams.colorTheme);
         expect(first.nciParams.colorTheme.name).toBe('interaction-type');
         expect(second.targetParams.colorTheme.params).toEqual({ sources, revision: 2 });
+    });
+
+    it('serializes colour updates and highlight operations without suppressing failures', async () => {
+        const plugin = {} as PluginUIContext;
+        const events: string[] = [];
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        const first = withInspectionColorTask(plugin, async () => {
+            events.push('start');
+            await gate;
+            events.push('end');
+            throw new Error('colour update failed');
+        });
+        const second = withInspectionColorTask(plugin, async () => { events.push('next'); });
+        await Promise.resolve();
+        expect(events).toEqual(['start']);
+        release();
+        await expect(first).rejects.toThrow('colour update failed');
+        await second;
+        expect(events).toEqual(['start', 'end', 'next']);
     });
 });

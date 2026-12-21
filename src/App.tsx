@@ -34,7 +34,7 @@ import TwoColumnsContainer from './components/TwoColumnsContainer';
 import AppHeader from './components/AppHeader';
 import { AlignedTo, Aligned, ReAligned } from './constants/ribocode';
 import { createChainColorTheme, inferColorThemeKind, parseColorFileContent, registerThemeIfNeeded, UNSPECIFIED_THEME_COLOR } from './utils/colors';
-import { updateInspectionColors } from './utils/inspectionColors';
+import { updateViewerInspectionColors } from './utils/inspectionColors';
 import { useFileInput } from './hooks/useFileInput';
 import { useChainSelections } from './hooks/useChainSelections';
 import type { ChainInfo } from './hooks/useChainState';
@@ -46,6 +46,7 @@ import { useSubunitState } from './hooks/useSubunitState';
 import { allowedRepresentationTypes, AllowedRepresentationType } from './types/ribocode';
 import GeneralControls from './components/GeneralControls';
 import ComparisonTour from './components/ComparisonTour';
+import SequenceComparison from './components/SequenceComparison';
 import SubunitReview from './components/SubunitReview';
 import { restoreSubunitOverrides, serializeSubunitOverrides, type SubunitAssignment, type SubunitEvidence, type SubunitOverrides } from './utils/subunit';
 import type { RibosomeSubunitSelection } from './utils/subunit';
@@ -1172,6 +1173,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [isComparisonMovieRunning, setIsComparisonMovieRunning] = useState(false);
     const [isComparisonMoviePaused, setIsComparisonMoviePaused] = useState(false);
     const [isMovieOpen, setIsMovieOpen] = useState(false);
+    const [isSequenceComparisonOpen, setIsSequenceComparisonOpen] = useState(false);
     const [moviePlans, setMoviePlans] = useState<TourStopPlan[]>([]);
     const [movieExportSettings, setMovieExportSettings] = useState<MovieExportSettings>({ ...DEFAULT_MOVIE_EXPORT_SETTINGS });
     const [showUniprotAccessionInChainLabelsA, setShowUniprotAccessionInChainLabelsA] = useState(true);
@@ -3275,6 +3277,22 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     return [{ visible: repr.state.visible, transform: Array.from(repr.state.transform) }];
                 }),
             })),
+            getSequenceComparisonHighlights: () => [viewerA.ref.current, viewerB.ref.current].map((plugin, index) =>
+                [...(plugin?.state.data.cells.values() ?? [])].flatMap(cell => {
+                    if (!cell.transform.tags?.includes('ribocode-sequence-comparison-repr')
+                        || !PluginStateObject.Molecule.Structure.Representation3D.is(cell.obj)) return [];
+                    const selection = plugin?.state.data.cells.get(cell.transform.parent)?.obj;
+                    const ref = index === 0 ? molstarA.structureRefs[AlignedTo] : molstarB.structureRefs[Aligned];
+                    const entry = plugin?.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === ref);
+                    const source = entry?.transform?.cell.obj?.data ?? entry?.cell.obj?.data;
+                    const unit = PluginStateObject.Molecule.Structure.is(selection) ? selection.data.units[0] : undefined;
+                    const sourceUnit = source?.units.find(candidate => candidate.id === unit?.id);
+                    const element = unit?.elements[0];
+                    const coordinateError = unit && sourceUnit && element !== undefined
+                        ? Vec3.distance(unit.conformation.position(element, Vec3()), sourceUnit.conformation.position(element, Vec3()))
+                        : null;
+                    return [{ visible: cell.obj.data.repr.state.visible, transform: Array.from(cell.obj.data.repr.state.transform), coordinateError }];
+                })),
             getAlignedRepresentationTransforms: () => [viewerA.ref.current, viewerB.ref.current].map((plugin, index) => {
                 const ref = index === 0 ? molstarA.structureRefs[Aligned] : molstarB.structureRefs[Aligned];
                 const structure = plugin?.managers.structure.hierarchy.current.structures.find(s => s.cell.transform.ref === ref);
@@ -3487,12 +3505,13 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     };
                 });
             },
-            getInspectionColors: (viewerKey: ViewerKey) => {
+            getInspectionColors: (viewerKey: ViewerKey, comparison = false) => {
                 const plugin = (viewerKey === B ? viewerB.ref : viewerA.ref).current;
                 if (!plugin) return [];
                 return [...plugin.state.data.cells.values()].flatMap(cell => {
-                    const tag = cell.transform.tags?.find(value =>
-                        value === 'structure-focus-target-repr' || value === 'structure-focus-surr-repr');
+                    const tag = cell.transform.tags?.find(value => comparison
+                        ? value === 'ribocode-sequence-comparison-repr'
+                        : value === 'structure-focus-target-repr' || value === 'structure-focus-surr-repr');
                     if (!tag) return [];
                     const repr = cell.obj?.data?.repr;
                     const structure = cell.obj?.data?.sourceData as Structure | undefined;
@@ -4477,7 +4496,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                     if (themeName !== 'chain-id') registerThemeIfNeeded(plugin, themeName, chainColorMaps, residueTypeColorMaps);
                     return [{ structureRef, themeName }];
                 });
-                await updateInspectionColors(plugin, sources);
+                await updateViewerInspectionColors(plugin, sources);
             }
         };
         inspectionColorUpdates.current = inspectionColorUpdates.current.then(update).catch(error => {
@@ -9255,6 +9274,14 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         movieRunning={isComparisonMovieRunning}
                         onToggleMovie={() => setIsMovieOpen(open => !open)}
                     />
+                    <button type="button" disabled={isComparisonMovieRunning}
+                        aria-expanded={isSequenceComparisonOpen}
+                        onClick={() => setIsSequenceComparisonOpen(open => !open)}>Compare sequences</button>
+                    {isSequenceComparisonOpen && <SequenceComparison
+                        viewerA={viewerA.ref.current} viewerB={viewerB.ref.current}
+                        referenceRef={structureRefAAlignedTo} movingRef={structureRefBAligned}
+                        reference={alignedToSelections.slots} moving={alignedSelections.slots}
+                        disabled={isComparisonMovieRunning} />}
                     {initialAlignmentMessage && <p role="status" aria-label="Initial alignment result">{initialAlignmentMessage}</p>}
                     {isMovieOpen && <ComparisonTour
                         viewerA={viewerA.ref.current}

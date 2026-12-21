@@ -8,11 +8,13 @@
 import { Bond, Structure, StructureElement, Unit } from 'molstar/lib/mol-model/structure';
 import { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { StructureFocusRepresentation } from 'molstar/lib/mol-plugin/behavior/dynamic/selection/structure-focus-representation';
+import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms';
 import { ColorTheme } from 'molstar/lib/mol-theme/color';
 import { ElementSymbolColorTheme, ElementSymbolColorThemeProvider } from 'molstar/lib/mol-theme/color/element-symbol';
 import { ParamDefinition as PD } from 'molstar/lib/mol-util/param-definition';
 
 export const INSPECTION_COLOR_THEME = 'ribocode-inspection';
+export const SEQUENCE_COMPARISON_REPR_TAG = 'ribocode-sequence-comparison-repr';
 
 export interface InspectionThemeSource {
     structureRef: string;
@@ -22,6 +24,7 @@ export interface InspectionThemeSource {
 const Params = {
     sources: PD.Value<InspectionThemeSource[]>([], { isHidden: true }),
     revision: PD.Numeric(0, {}, { isHidden: true }),
+    sourceRef: PD.Text('', { isHidden: true }),
 };
 
 interface InspectionColorPlugin {
@@ -38,7 +41,7 @@ export function createInspectionColorThemeProvider(
             ...ElementSymbolColorThemeProvider.defaultValues,
             carbonColor: { name: 'element-symbol', params: {} },
         });
-        const ref = ctx.structure && plugin.helpers.substructureParent.get(ctx.structure, true)?.transform.ref;
+        const ref = props.sourceRef || (ctx.structure && plugin.helpers.substructureParent.get(ctx.structure, true)?.transform.ref);
         const source = props.sources.find(entry => entry.structureRef === ref);
         const registry = plugin.representation.structure.themes.colorThemeRegistry;
         if (source && !registry.types.some(([name]) => name === source.themeName)) {
@@ -87,5 +90,40 @@ export async function updateInspectionColors(plugin: InspectionColorPlugin, sour
         const colorTheme = { name: INSPECTION_COLOR_THEME, params: { sources, revision } };
         params.targetParams.colorTheme = colorTheme;
         params.surroundingsParams.colorTheme = colorTheme;
+    });
+}
+
+const colorTasks = new WeakMap<PluginUIContext, Promise<void>>();
+
+export function withInspectionColorTask<T>(plugin: PluginUIContext, task: () => Promise<T>): Promise<T> {
+    const result = (colorTasks.get(plugin) ?? Promise.resolve()).then(task);
+    colorTasks.set(plugin, result.then(() => undefined, () => undefined));
+    return result;
+}
+
+export function getInspectionTargetColorTheme(plugin: PluginUIContext) {
+    const behavior = plugin.state.behaviors.cells.get(StructureFocusRepresentation.id);
+    const params = behavior?.transform.params as ReturnType<typeof StructureFocusRepresentation.createDefaultParams> | undefined;
+    if (!params || params.targetParams.colorTheme.name !== INSPECTION_COLOR_THEME) {
+        throw new Error('Inspection colours are not ready.');
+    }
+    return params.targetParams.colorTheme;
+}
+
+export function updateViewerInspectionColors(plugin: PluginUIContext, sources: InspectionThemeSource[]): Promise<void> {
+    return withInspectionColorTask(plugin, async () => {
+        await updateInspectionColors(plugin, sources);
+        const colorTheme = getInspectionTargetColorTheme(plugin);
+        const representations = plugin.state.data.selectQ(q =>
+            q.ofTransformer(StateTransforms.Representation.StructureRepresentation3D).withTag(SEQUENCE_COMPARISON_REPR_TAG));
+        if (!representations.length) return;
+        const update = plugin.state.data.build();
+        for (const cell of representations) {
+            update.to(cell).update(params => ({
+                ...params,
+                colorTheme: { ...colorTheme, params: { ...colorTheme.params, sourceRef: params.colorTheme.params.sourceRef } },
+            }));
+        }
+        await update.commit({ revertOnError: true });
     });
 }

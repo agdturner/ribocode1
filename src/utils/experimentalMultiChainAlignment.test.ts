@@ -19,6 +19,7 @@ import { Structure } from 'molstar/lib/mol-model/structure';
 import { resolveChainIndices } from './chain';
 import { buildInspectionItinerary } from './movieInspectionItinerary';
 import { getResidueInfo } from './residue';
+import { compareProteinSequences, matchingStretches } from './sequenceComparison';
 import {
     assertDistinctExperimentalChains, extractExperimentalAnchors, fitExperimentalMultiChain, hasLowResidueKeyCoverage, matchExperimentalChainAnchors, selectedExperimentalChainPairs,
     type ExperimentalAnchor,
@@ -200,6 +201,19 @@ describe('experimental multi-chain alignment', () => {
             expect(result.visits.filter(visit => visit.reference)).toHaveLength(left.length);
             expect(result.visits.filter(visit => visit.moving)).toHaveLength(right.length);
         }
+    }, 120000);
+
+    it('compares observed CU and CP sequences including substitutions and matching stretches', async () => {
+        const [reference, moving] = await Promise.all([structure('6XU6.cif'), structure('6xu8.cif')]);
+        const cu = compareProteinSequences(reference, moving, 'CU', 'CU');
+        expect([cu.referenceCount, cu.movingCount, cu.matches, cu.aligned]).toEqual([96, 99, 55, 95]);
+        expect(cu.ambiguous).toBe(false);
+        expect(cu.columns.some(column => column.kind === 'substitution')).toBe(true);
+        expect(cu.columns.some(column => column.kind === 'gap')).toBe(true);
+        expect(matchingStretches(cu.columns).some(stretch => stretch.end - stretch.start > 1)).toBe(true);
+        const cp = compareProteinSequences(reference, moving, 'CP', 'CP');
+        expect([cp.referenceCount, cp.movingCount, cp.matches, cp.aligned]).toEqual([185, 185, 185, 185]);
+        expect(cp.ambiguous).toBe(false);
     }, 120000);
 
     it('marks author identifiers shared by distinct residues as ambiguous', async () => {
