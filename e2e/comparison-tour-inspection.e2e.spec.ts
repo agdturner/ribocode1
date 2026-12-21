@@ -170,8 +170,10 @@ test('exports a movie containing unmatched inspection visits for both chains and
     await page.getByLabel(`Stop ${stop}: Visit selected residues during flight`).check();
     await page.getByRole('group', { name: `Stop ${stop}: AlignedTo inspection residues` }).getByLabel('Select residues').selectOption('1');
     await page.getByRole('group', { name: `Stop ${stop}: Aligned inspection residues` }).getByLabel('Select residues').selectOption('2');
+    if (stop === 1) await page.getByLabel('Stop 1: Inspection orbit horizontal').check();
     await expect(page.getByLabel(`Stop ${stop} inspection itinerary`).getByText(/\(unmatched\)/)).toHaveCount(2);
   }
+  await expect(page.getByText(/Total duration: 92 seconds/)).toBeVisible();
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as any).__movieInspectionFrames = seen;
@@ -240,4 +242,70 @@ test('selects a residue type and previews corresponding residues together', asyn
   await page.getByRole('button', { name: 'Stop', exact: true }).dispatchEvent('click');
   await expect(page.getByText('Preview stopped.')).toBeVisible({ timeout: 60000 });
   await expect.poll(() => page.evaluate(() => (window as any).__ribocodeTestApi.getMovieInspectionState().map((entry: any) => entry.detail.length))).toEqual([0, 0]);
+});
+
+test('inspection orbits and paused camera interaction preserve sync changes', async ({ page }) => {
+    test.setTimeout(240000);
+    await page.addInitScript(() => { (window as any).__RIBOCODE_E2E__ = true; });
+    await page.goto('/');
+    const fixture = path.resolve('e2e/fixtures/movie-inspection-paired.cif');
+    for (const [viewer, mode] of [['A', 'alignedto'], ['B', 'aligned']] as const) {
+      const prefix = `viewer-column-${viewer}-${mode}`;
+      await page.setInputFiles(`#${prefix}-file-input`, fixture);
+      await expect(page.locator(`#viewer-column-${viewer}`).getByRole('button', { name: /Hide movie_inspection_paired/i })).toBeVisible({ timeout: 60000 });
+      await page.click(`#viewer-column-${viewer}-select-zoom-controls-toggle-btn`);
+      await page.click(`#${prefix}-chain-controls-toggle-btn`);
+      await page.click(`#${prefix}-select-chain-controls-toggle-btn`);
+      await page.getByTestId(`viewer-column-${viewer}-chain-table-row-A`).click();
+      await page.click(`#${prefix}-residue-controls-toggle-btn`);
+      await expect.poll(() => page.locator(`#${prefix}-residue-select option`).count()).toBe(12);
+      await page.click(`#${prefix}-residue-select-all-btn`);
+    }
+    await page.getByRole('button', { name: 'Movie', exact: true }).click();
+    await page.getByLabel('Stop 1: Orbit horizontal').uncheck();
+    await page.getByLabel('Stop 1: Orbit vertical').uncheck();
+    await page.getByLabel('Stop 1 duration (seconds)').selectOption('24');
+    await page.getByLabel('Stop 1: Visit selected residues during flight').check();
+    for (const side of ['AlignedTo', 'Aligned']) {
+      await page.getByRole('group', { name: `Stop 1: ${side} inspection residues` }).getByLabel('Select residues').selectOption('1');
+    }
+    await page.getByLabel('Stop 1: Inspection orbit horizontal').check();
+    await page.getByLabel('Stop 1: Inspection orbit vertical').check();
+    await expect(page.getByText(/Total duration: 44 seconds/)).toBeVisible();
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if ((window as any).__pausedAtOrbit) return;
+        if (![...document.querySelectorAll('[role="status"]')].some(element => element.textContent?.includes('Inspecting horizontally'))) return;
+        (window as any).__pausedAtOrbit = true;
+        [...document.querySelectorAll('button')].find(button => button.textContent === 'Pause')?.click();
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    await page.getByRole('button', { name: 'Preview residue tour' }).click();
+    await page.waitForFunction(() => !!(window as any).__pausedAtOrbit, undefined, { timeout: 120000 });
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+    expect(await page.getByRole('button', { name: 'Movie', exact: true }).evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === button;
+    })).toBe(false);
+    const sync = page.getByRole('button', { name: 'Sync', exact: true });
+    await expect(sync).toHaveAttribute('aria-pressed', 'false');
+    await sync.click();
+    await expect(sync).toHaveAttribute('aria-pressed', 'true');
+    const camera = () => page.evaluate(() => (window as any).__ribocodeTestApi.getRawCameraSnapshots());
+    const before = await camera();
+    const canvas = page.locator('#viewer-column-A-molstar-container canvas').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error('Viewer canvas is unavailable.');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 20, { steps: 10 });
+    await page.mouse.up();
+    await expect.poll(async () => JSON.stringify((await camera()).viewerA.position)).not.toBe(JSON.stringify(before.viewerA.position));
+    await expect.poll(async () => JSON.stringify((await camera()).viewerB.position)).not.toBe(JSON.stringify(before.viewerB.position));
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(page.getByText('Preview stopped.')).toBeVisible({ timeout: 30000 });
+    await expect(sync).toHaveAttribute('aria-pressed', 'true');
 });

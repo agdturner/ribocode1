@@ -92,6 +92,39 @@ describe('selection-based residue tours', () => {
         expect(tourInspectionFrame(timeline, (end + 0.00001) / timeline.seconds)).toBe(false);
     });
 
+    it('orbits only the inspected viewer and adds four seconds per direction', () => {
+        const states: Camera.Snapshot[][] = [[], []];
+        const viewers = [0, 1].map(i => ({ canvas3d: {
+            props: { camera: { manualReset: true } }, requestDraw: vi.fn(),
+            camera: { setState: (state: Camera.Snapshot) => states[i].push(state) },
+        } })) as unknown as [PluginUIContext, PluginUIContext];
+        const atoms = Array.from({ length: 5 }, (_, i) => ({
+            residueId: String(i + 1), component: 'ALA', atomName: 'CA', position: Vec3.create(i * 3.8, 0, 0),
+        }));
+        const track = buildFlyAxis([{ atoms, chainId: 'CU' }], { hintView: Vec3.create(0, 0, -1), hintUp: Vec3.create(0, 1, 0) });
+        const view = { ...Camera.createDefaultSnapshot(), target: track.start, position: Vec3.add(Vec3(), track.start, Vec3.create(0, 0, 50)) };
+        const closeUp = { ...view, target: Vec3.create(7, 2, 0), position: Vec3.create(7, 2, 20) };
+        const stop = { label: ['CU', 'CU'], transforms: [Mat4.identity(), Mat4.identity()], focus: [view, view],
+            tracks: [track, track], flyStart: [view, view],
+            inspections: [{ visit: 0, fraction: 0.5, focus: [closeUp, undefined], label: ['CU 2', 'No matched residue'], orbits: ['horizontal', 'vertical'] }], report: '' };
+        const tour = { stops: [stop], full: [view, view], representations: [] } as unknown as PreparedTour;
+        const timeline = buildTourTimeline(tour, [{ motions: ['fly'], seconds: 6 }]);
+        expect(timeline.seconds).toBe(26);
+        const horizontal = timeline.segments.find(segment => segment.kind === 'inspect-horizontal')!;
+        const vertical = timeline.segments.find(segment => segment.kind === 'inspect-vertical')!;
+        expect(horizontal.end - horizontal.start).toBe(4);
+        expect(vertical.end - vertical.start).toBe(4);
+        const at = (second: number) => applyComparisonTour(viewers, tour, timeline, second / timeline.seconds);
+        at(horizontal.start);
+        const stationary = states[1].at(-1)!;
+        at(horizontal.start + 2);
+        expect(Vec3.distance(states[0].at(-1)!.position, closeUp.position)).toBeGreaterThan(30);
+        close(states[1].at(-1)!.position, Array.from(stationary.position));
+        expect(tourInspectionFrame(timeline, (vertical.start + 1) / timeline.seconds)).toBe(true);
+        at(vertical.end - 0.00001);
+        expect(Vec3.distance(states[0].at(-1)!.position, closeUp.position)).toBeLessThan(0.001);
+    });
+
     it('moves render culling bounds with the transformed representation', () => {
         const transform = Mat4.fromTranslation(Mat4(), Vec3.create(100, 0, 0));
         const invariant = Sphere3D.create(Vec3.zero(), 5);

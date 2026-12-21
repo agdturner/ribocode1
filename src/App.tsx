@@ -1170,6 +1170,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
     const [syncEnabled, setSyncEnabled] = useState(false);
     const [isRestoringSessionCameras, setIsRestoringSessionCameras] = useState(false);
     const [isComparisonMovieRunning, setIsComparisonMovieRunning] = useState(false);
+    const [isComparisonMoviePaused, setIsComparisonMoviePaused] = useState(false);
     const [isMovieOpen, setIsMovieOpen] = useState(false);
     const [moviePlans, setMoviePlans] = useState<TourStopPlan[]>([]);
     const [movieExportSettings, setMovieExportSettings] = useState<MovieExportSettings>({ ...DEFAULT_MOVIE_EXPORT_SETTINGS });
@@ -9032,7 +9033,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         viewerB={viewerB.ref.current}
                         activeViewer={activeViewer}
                         syncEnabled={syncEnabled}
-                        syncSuspend={isRestoringSessionCameras || isComparisonMovieRunning}
+                        syncSuspend={isRestoringSessionCameras || (isComparisonMovieRunning && !isComparisonMoviePaused)}
                         setSyncEnabled={setSyncEnabled}
                         syncDisabled={!viewerA.isMoleculeAlignedLoaded || !viewerB.isMoleculeAlignedLoaded}
                         sessionMenu={(
@@ -9270,6 +9271,7 @@ const App: React.FC<AppProps> = ({ testForceIsMoleculeAlignedLoaded }) => {
                         exportSettings={movieExportSettings}
                         onExportSettingsChange={setMovieExportSettings}
                         onRunningChange={setIsComparisonMovieRunning}
+                        onPauseChange={setIsComparisonMoviePaused}
                     />}
                     {(multiChainFitRequested || experimentalChainReport || experimentalChainError) && (
                         <section aria-label="Multi-chain alignment report" role="status">

@@ -2,16 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context';
 import { download } from 'molstar/lib/mol-util/download';
 import type { ChainSelection } from '../hooks/useChainSelections';
-import { nextFrame, renderComparisonMovie } from '../utils/comparisonMovie';
+import { nextFrame, renderComparisonMovie, type OrbitAxis } from '../utils/comparisonMovie';
 import { isMovieFrameRate, isMovieResolution, MOVIE_FRAME_RATES, MOVIE_RESOLUTIONS, type MovieExportSettings } from '../utils/comparisonMovieSettings';
 import {
     applyComparisonTour, buildTourTimeline, DEFAULT_TOUR_STOP_SECONDS, prepareComparisonTour, prepareTourInspection, restoreComparisonTour, selectedTourStops,
-    TOUR_INSPECTION_SECONDS, TOUR_MOTIONS, TOUR_PAUSE_SECONDS, TOUR_STOP_SECONDS, tourInspectionVisit, tourSeconds, type TourMotion, type TourStopInput, type TourStopPlan,
+    TOUR_INSPECTION_SECONDS, TOUR_INSPECTION_ORBIT_SECONDS, TOUR_MOTIONS, TOUR_PAUSE_SECONDS, TOUR_STOP_SECONDS, tourInspectionVisit, tourSeconds, type TourMotion, type TourStopInput, type TourStopPlan,
 } from '../utils/comparisonTour';
 import { MovieInspection } from '../utils/comparisonTourInspection';
 import { getResidueInfo } from '../utils/residue';
 import { buildInspectionItinerary } from '../utils/movieInspectionItinerary';
 import MovieResidueSelector from './MovieResidueSelector';
+import MovieInteractionShield from './MovieInteractionShield';
 
 const MOTION_LABELS: Record<TourMotion, string> = { horizontal: 'Orbit horizontal', vertical: 'Orbit vertical', fly: 'Fly along axis' };
 const SPEED_LABELS: Record<number, string> = { 24: 'fast', 48: 'normal', 96: 'long' };
@@ -19,6 +20,7 @@ const defaultPlan = (): TourStopPlan => ({ motions: [...TOUR_MOTIONS], seconds: 
 interface InspectionPlan {
     enabled: boolean;
     residues: [string[], string[]];
+    orbits: OrbitAxis[];
 }
 
 interface Props {
@@ -35,15 +37,18 @@ interface Props {
     onExportSettingsChange: (settings: MovieExportSettings) => void;
     disabled?: boolean;
     onRunningChange: (running: boolean) => void;
+    onPauseChange?: (paused: boolean) => void;
 }
 
-export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, plans, onPlansChange, exportSettings, onExportSettingsChange, disabled = false, onRunningChange }: Props) {
+export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, reference, moving, plans, onPlansChange, exportSettings, onExportSettingsChange, disabled = false, onRunningChange, onPauseChange }: Props) {
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState('');
     const [error, setError] = useState('');
     const [reports, setReports] = useState<string[]>([]);
     const [operation, setOperation] = useState<'preview' | 'export' | null>(null);
     const [paused, setPaused] = useState(false);
+    const [interactionReady, setInteractionReady] = useState(false);
+    const [resuming, setResuming] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [inspectionPlans, setInspectionPlans] = useState<Record<string, InspectionPlan>>({});
     const controller = useRef<AbortController | null>(null);
@@ -68,7 +73,7 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
     const inspectionKeys = stops.map((stop, index) => JSON.stringify([
         index, refs[0][0], refs[1][1], stop.reference.chainId, stop.moving.chainId,
     ]));
-    const inspections = inspectionKeys.map(key => inspectionPlans[key] ?? { enabled: false, residues: [[], []] as [string[], string[]] });
+    const inspections = inspectionKeys.map(key => inspectionPlans[key] ?? { enabled: false, residues: [[], []] as [string[], string[]], orbits: [] });
     const inspectionData = useMemo(() => stops.map((stop, index) => {
         if (!inspections[index].enabled) return undefined;
         try {
@@ -94,7 +99,8 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
             return { labels: undefined, itinerary: undefined, error: err instanceof Error ? err.message : String(err) };
         }
     }), [stops, inspectionPlans, viewerA, viewerB, refs[0][0], refs[1][1]]);
-    const totalSeconds = tourSeconds(stopPlans) + inspectionData.reduce((sum, data) => sum + (data?.itinerary?.visits.length ?? 0) * TOUR_INSPECTION_SECONDS, 0);
+    const totalSeconds = tourSeconds(stopPlans) + inspectionData.reduce((sum, data, index) => sum + (data?.itinerary?.visits.length ?? 0)
+        * (TOUR_INSPECTION_SECONDS + inspections[index].orbits.length * TOUR_INSPECTION_ORBIT_SECONDS), 0);
     const updateInspection = (index: number, change: Partial<InspectionPlan>) => {
         const key = inspectionKeys[index];
         setInspectionPlans(previous => ({ ...previous, [key]: { ...inspections[index], ...change } }));
@@ -112,7 +118,8 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
         const clock = preview.current;
         clock.paused = !clock.paused;
         if (!clock.paused) {
-            clock.startedAt = performance.now() - clock.elapsed;
+            setInteractionReady(false);
+            onPauseChange?.(false);
             wakePreview.current?.();
         }
         setPaused(clock.paused);
@@ -169,7 +176,7 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
                 if (!data?.itinerary) throw new Error(`Stop ${index + 1}: ${data?.error || 'inspection itinerary is unavailable.'}`);
                 if (!data.itinerary.visits.length) throw new Error(`Stop ${index + 1}: select at least one inspection residue.`);
                 data.itinerary.visits.forEach((visit, visitIndex) =>
-                    prepareTourInspection(viewers, structureRefs, prepared, index, stop, visit, visitIndex));
+                    prepareTourInspection(viewers, structureRefs, prepared, index, stop, visit, visitIndex, plan.orbits));
             }
             const timeline = buildTourTimeline(prepared, stopPlans);
             const seconds = timeline.seconds;
@@ -211,8 +218,34 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
                 clock.startedAt = performance.now();
                 while (!abort.signal.aborted && clock.elapsed < seconds * 1000) {
                     if (clock.paused) {
+                        const plannedCameras = viewers.map(viewer => viewer.canvas3d!.camera.getSnapshot());
+                        setInteractionReady(true);
+                        onPauseChange?.(true);
                         await new Promise<void>(resolve => { wakePreview.current = resolve; });
                         wakePreview.current = null;
+                        setInteractionReady(false);
+                        onPauseChange?.(false);
+                        if (abort.signal.aborted) break;
+                        setResuming(true);
+                        const changed = viewers.some((viewer, i) => {
+                            const current = viewer.canvas3d!.camera.getSnapshot();
+                            const planned = plannedCameras[i];
+                            return (['position', 'target', 'up'] as const).some(key =>
+                                current[key].some((value, index) => Math.abs(value - planned[key][index]) > 1e-6))
+                                || Math.abs(current.radius - planned.radius) > 1e-6;
+                        });
+                        if (changed) {
+                            await nextFrame();
+                            if (abort.signal.aborted) break;
+                            viewers.forEach((viewer, i) => viewer.canvas3d!.camera.setState(plannedCameras[i], 750));
+                            await new Promise<void>(resolve => {
+                                const finish = () => { clearTimeout(timer); abort.signal.removeEventListener('abort', finish); resolve(); };
+                                const timer = setTimeout(finish, 750);
+                                abort.signal.addEventListener('abort', finish, { once: true });
+                            });
+                        }
+                        setResuming(false);
+                        clock.startedAt = performance.now() - clock.elapsed;
                         continue;
                     }
                     await nextFrame();
@@ -220,7 +253,8 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
                     const now = performance.now();
                     const elapsed = Math.max(0, now - clock.startedAt);
                     const missedInspection = timeline.segments.find(segment => segment.kind === 'inspect-in'
-                        && clock.elapsed <= segment.start * 1000 && elapsed >= (segment.start + TOUR_INSPECTION_SECONDS) * 1000);
+                        && clock.elapsed <= segment.start * 1000 && elapsed >= (timeline.segments.find(entry =>
+                            entry.kind === 'inspect-out' && entry.stop === segment.stop && entry.visit === segment.visit)?.end ?? segment.end) * 1000);
                     if (missedInspection) {
                         clock.elapsed = missedInspection.start * 1000;
                         clock.startedAt = now - clock.elapsed;
@@ -263,6 +297,9 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
                 wakePreview.current = null;
                 setOperation(null);
                 setPaused(false);
+                setInteractionReady(false);
+                setResuming(false);
+                onPauseChange?.(false);
                 setCancelling(false);
                 setBusy(false);
                 onRunningChange(false);
@@ -292,7 +329,7 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
         })}</ol>}
         {!selectionError && stops.length > 0 && <fieldset disabled={busy}>
             <legend>Inspection visits (prototype)</legend>
-            <p>Choose residues to visit individually. Corresponding selected residues are visited together when reliable correspondence is available; unmatched residues are visited separately. Each visit adds {TOUR_INSPECTION_SECONDS} seconds and requires Fly along axis. These settings are not saved and do not change the normal Inspect controls.</p>
+            <p>Choose residues to visit individually. Corresponding selected residues are visited together when reliable correspondence is available; unmatched residues are visited separately. Each visit adds {TOUR_INSPECTION_SECONDS} seconds, plus {TOUR_INSPECTION_ORBIT_SECONDS} seconds per orbit, and requires Fly along axis. These settings are not saved and do not change the normal Inspect controls.</p>
             {stops.map((stop, index) => {
                 const plan = inspections[index];
                 const name = `Stop ${index + 1}`;
@@ -300,6 +337,12 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
                     <label><input type="checkbox" aria-label={`${name}: Visit selected residues during flight`} checked={plan.enabled}
                         onChange={event => updateInspection(index, { enabled: event.target.checked })} /> {name}: {stop.reference.chainId} / {stop.moving.chainId} - visit residues during flight</label>{' '}
                     {plan.enabled && <>
+                        {(['horizontal', 'vertical'] as const).map(axis => <label key={axis}>
+                            <input type="checkbox" aria-label={`${name}: Inspection orbit ${axis}`} checked={plan.orbits.includes(axis)}
+                                onChange={event => updateInspection(index, { orbits: event.target.checked
+                                    ? [...plan.orbits, axis].sort((a, b) => a === b ? 0 : a === 'horizontal' ? -1 : 1)
+                                    : plan.orbits.filter(value => value !== axis) })} /> Inspection orbit {axis}{' '}
+                        </label>)}
                         {inspectionData[index]?.error && <p role="alert">{name}: {inspectionData[index]?.error}</p>}
                         {inspectionData[index]?.labels && (['AlignedTo', 'Aligned'] as const).map((label, side) => {
                             const available = new Set(side === 0 ? stop.reference.residueIds : stop.moving.residueIds);
@@ -357,9 +400,10 @@ export default function ComparisonTour({ viewerA, viewerB, refs, datasetNames, r
         {reports.length > 0 && <ul aria-label="Residue tour alignment reports">{reports.map((report, index) => <li key={index}>{report}</li>)}</ul>}
         {status && <p role="status">{status}</p>}
         {error && <p role="alert">{error}</p>}
-        {busy && <div style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.02)' }}>
-            <div style={{ position: 'absolute', top: 8, left: '50%', width: 'min(90vw, 600px)', transform: 'translateX(-50%)', background: 'white', padding: 8 }}>
-                {operation === 'preview' && <button type="button" disabled={cancelling} onClick={togglePause}>{paused ? 'Play' : 'Pause'}</button>}{' '}
+        {busy && <div style={{ position: 'fixed', inset: 0, zIndex: 10000, pointerEvents: 'none' }}>
+            <MovieInteractionShield interactive={interactionReady && !cancelling} />
+            <div data-movie-transport style={{ position: 'absolute', top: 8, left: '50%', width: 'min(90vw, 600px)', transform: 'translateX(-50%)', background: 'white', padding: 8, pointerEvents: 'auto' }}>
+                {operation === 'preview' && <button type="button" disabled={cancelling || resuming} onClick={togglePause}>{paused ? 'Play' : 'Pause'}</button>}{' '}
                 <button type="button" disabled={cancelling} onClick={cancel}>{operation === 'export' ? 'Cancel export' : 'Stop'}</button>{' '}
                 <span role="status">{paused && !cancelling ? 'Paused. ' : ''}{status}</span>
             </div>

@@ -72,10 +72,10 @@ describe('residue tour controls', () => {
         inspection.add.mockReset().mockResolvedValue(undefined);
         inspection.dispose.mockReset().mockResolvedValue(undefined);
         inspection.setVisible.mockReset();
-        vi.mocked(prepareTourInspection).mockImplementation((_viewers, _refs, tour, index, input, visit, visitIndex) => {
+        vi.mocked(prepareTourInspection).mockImplementation((_viewers, _refs, tour, index, input, visit, visitIndex, orbits) => {
             const stop = tour.stops[index];
             (stop.inspections ??= []).push({
-                visit: visitIndex, fraction: 0.5, focus: [undefined, undefined],
+                visit: visitIndex, fraction: 0.5, focus: [undefined, undefined], orbits,
                 label: [`${input.reference.chainId} ${visit.reference ?? ''}`, `${input.moving.chainId} ${visit.moving ?? ''}`],
             });
         });
@@ -132,6 +132,42 @@ describe('residue tour controls', () => {
         vi.mocked(nextFrame).mockReset().mockResolvedValue(0);
     });
 
+    it('suspends interaction on resume, transitions moved cameras, and cancels during the transition', async () => {
+        const frames: Array<(time: number) => void> = [];
+        vi.mocked(nextFrame).mockReset().mockResolvedValueOnce(0).mockResolvedValueOnce(0)
+            .mockImplementation(() => new Promise(resolve => frames.push(resolve)));
+        const a = viewer();
+        const b = viewer();
+        const snapshot = Camera.createDefaultSnapshot();
+        let current = Camera.copySnapshot(Camera.createDefaultSnapshot(), snapshot);
+        const setState = vi.fn();
+        a.canvas3d!.camera.getSnapshot = () => current;
+        a.canvas3d!.camera.setState = setState;
+        b.canvas3d!.camera.setState = vi.fn();
+        const onPauseChange = vi.fn();
+        const prepared = { stops: [{ label: ['CU', 'CU'], report: 'fit' }] } as unknown as PreparedTour;
+        vi.mocked(prepareComparisonTour).mockReturnValue(prepared);
+        render(<Tour viewerA={a} viewerB={b} refs={[[ 'a', 'b' ], [ 'c', 'd' ]]} datasetNames={['A', 'B']}
+            reference={[{ chainId: 'CU', residueIds: ['194'] }]} moving={[{ chainId: 'CU', residueIds: ['193'] }]}
+            onRunningChange={vi.fn()} onPauseChange={onPauseChange} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preview residue tour' }));
+        await waitFor(() => expect(frames).toHaveLength(1));
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        await act(async () => { frames.shift()!(0); });
+        await waitFor(() => expect(onPauseChange).toHaveBeenLastCalledWith(true));
+        current = { ...current, position: Vec3.create(15, 5, 10) };
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        expect(onPauseChange).toHaveBeenLastCalledWith(false);
+        await waitFor(() => expect(frames).toHaveLength(1));
+        await act(async () => { frames.shift()!(0); });
+        expect(setState).toHaveBeenCalledWith(snapshot, 750);
+        expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+        expect(await screen.findByText('Preview stopped.')).toBeInTheDocument();
+        expect(restoreComparisonTour).toHaveBeenCalledWith(expect.anything(), prepared);
+        vi.mocked(nextFrame).mockReset().mockResolvedValue(0);
+    });
+
     it('cancels export without downloading and restores the tour', async () => {
         let finishExport: ((blob: Blob) => void) | undefined;
         let signal: AbortSignal | undefined;
@@ -184,7 +220,7 @@ describe('residue tour controls', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Export residue tour MP4' }));
         await waitFor(() => expect(finishSetup).toBeDefined());
         expect(prepareTourInspection).toHaveBeenCalledWith(expect.anything(), [['a', 'b'], ['c', 'd']], prepared, 0,
-            expect.anything(), { reference: '196', moving: '193' }, 0);
+            expect.anything(), { reference: '196', moving: '193' }, 0, []);
         fireEvent.click(screen.getByRole('button', { name: 'Cancel export' }));
         await act(async () => { finishSetup!(); });
         expect(await screen.findByText('Export cancelled.')).toBeInTheDocument();
@@ -268,6 +304,36 @@ describe('residue tour controls', () => {
         expect(await screen.findByText('Movie rendered. Your download should start shortly.')).toBeInTheDocument();
         expect(inspection.add).toHaveBeenCalledTimes(4);
         expect(inspection.dispose).toHaveBeenCalledTimes(2);
+    });
+
+    it('exports the selected inspection orbits for every visit', async () => {
+        const prepared = { stops: [{ label: ['CU', 'CU'], report: 'fit', transforms: [Mat4.identity(), Mat4.identity()] }] } as unknown as PreparedTour;
+        vi.mocked(prepareComparisonTour).mockReturnValue(prepared);
+        const plans: TourStopPlan[] = [{ motions: ['fly'], seconds: 24 }];
+        vi.mocked(renderComparisonMovie).mockImplementation(async (_viewers, seconds, _signal, _progress, _names, apply) => {
+            const timeline = buildTourTimeline(prepared, plans);
+            expect(seconds).toBe(60);
+            const orbits = timeline.segments.filter(segment => segment.kind === 'inspect-horizontal' || segment.kind === 'inspect-vertical');
+            expect(orbits.map(segment => segment.kind)).toEqual([
+                'inspect-horizontal', 'inspect-vertical', 'inspect-horizontal', 'inspect-vertical',
+            ]);
+            for (const orbit of orbits) await apply((orbit.start + 1) / seconds);
+            return new Blob(['movie']);
+        });
+        render(<Tour viewerA={viewer()} viewerB={viewer()} refs={[[ 'a', 'b' ], [ 'c', 'd' ]]} datasetNames={['A', 'B']}
+            reference={[{ chainId: 'CU', residueIds: ['194', '196'] }]}
+            moving={[{ chainId: 'CU', residueIds: ['193', '195'] }]}
+            initialPlans={plans} onRunningChange={vi.fn()} />);
+        fireEvent.click(screen.getByLabelText('Stop 1: Visit selected residues during flight'));
+        for (const side of ['AlignedTo', 'Aligned']) {
+            fireEvent.click(within(screen.getByRole('group', { name: `Stop 1: ${side} inspection residues` }))
+                .getByRole('button', { name: 'Select All' }));
+        }
+        fireEvent.click(screen.getByLabelText('Stop 1: Inspection orbit horizontal'));
+        fireEvent.click(screen.getByLabelText('Stop 1: Inspection orbit vertical'));
+        expect(screen.getByText(/Total duration: 60 seconds/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Export residue tour MP4' }));
+        expect(await screen.findByText('Movie rendered. Your download should start shortly.')).toBeInTheDocument();
     });
 
     it('prepares and shows separate inspection visits for both chain stops', async () => {
